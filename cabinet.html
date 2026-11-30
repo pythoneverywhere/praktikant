@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Личный кабинет — Практика Онлайн</title>
   <meta name="theme-color" content="#0d0c0a">
-  <script src="theme.js?v=20261108"></script>
+  <script src="theme.js?v=20261110"></script>
   <link rel="icon" type="image/png" href="./immages/Логотип.png">
   <style>
     :root {
@@ -93,7 +93,7 @@
       position: relative; width: 76px; height: 76px; border-radius: 50%; flex-shrink: 0;
       display: grid; place-items: center; background: var(--brand-soft); border: 2px solid var(--brand);
     }
-    .avatar span { font-size: 1.6rem; font-weight: 800; color: var(--accent); }
+    .avatar img { width: 64%; height: 64%; object-fit: contain; display: block; pointer-events: none; user-select: none; }
     .avatar .online {
       position: absolute; right: 2px; bottom: 2px; width: 14px; height: 14px; border-radius: 50%;
       background: var(--ok); border: 3px solid var(--surface);
@@ -308,7 +308,11 @@
       *, *::before, *::after { transition: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="theme.css?v=20261108">
+  <link rel="stylesheet" href="theme.css?v=20261110">
+  <link rel="stylesheet" href="motion.css?v=20261110">
+  <link rel="stylesheet" href="notifications.css?v=20261130">
+  <script src="notifications.js?v=20261130" defer></script>
+  <script src="motion.js?v=20261110" defer></script>
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -365,7 +369,7 @@
 
   <main class="cabinet container">
     <section class="hero">
-      <div class="avatar"><span id="avatarInitials">•</span><i class="online"></i></div>
+      <div class="avatar"><img src="./immages/Студент.png" alt="Аватар студента"><i class="online"></i></div>
       <div class="hero-text">
         <div class="eyebrow"><span id="timeGreeting">Добро пожаловать</span></div>
         <h1 id="greeting">Личный кабинет</h1>
@@ -593,12 +597,6 @@
       }
     }
 
-    function getInitials(name) {
-      const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
-      if (!parts.length) return '•';
-      return parts.slice(0, 2).map((p) => p[0].toUpperCase()).join('');
-    }
-
     function timeGreeting() {
       const h = new Date().getHours();
       if (h < 5) return 'Доброй ночи';
@@ -610,7 +608,6 @@
     function render(u) {
       document.getElementById('greeting').textContent = u.name || 'Личный кабинет';
       document.getElementById('timeGreeting').textContent = timeGreeting();
-      document.getElementById('avatarInitials').textContent = getInitials(u.name);
       document.getElementById('editName').value = u.name || '';
       document.getElementById('editEmail').value = u.email || '';
       document.getElementById('editPhone').value = u.phone || '';
@@ -841,6 +838,9 @@
             <div><div class="app-k">Создана</div><div class="app-v">${escapeHtml(formatDate(app.createdAt))}</div></div>
             <div><div class="app-k">Начало практики</div><div class="app-v">${escapeHtml(formatDate(app.practiceStartAt))}</div></div>
             <div><div class="app-k">Окончание практики</div><div class="app-v">${escapeHtml(formatDate(app.practiceEndAt))}</div></div>
+            <div style="grid-column: 1 / -1;"><div class="app-k">Учебное заведение</div><div class="app-v">${escapeHtml(app.institution || '—')}</div></div>
+            <div><div class="app-k">Курс</div><div class="app-v">${escapeHtml(app.course || '—')}</div></div>
+            <div><div class="app-k">Направление</div><div class="app-v">${escapeHtml(app.direction || '—')}</div></div>
             <div style="grid-column: 1 / -1;"><div class="app-k">Соцсети</div><div class="app-v">${escapeHtml(app.socials || '—')}</div></div>
           </div>
           <div class="timeline">
@@ -902,6 +902,8 @@
         `).join('');
       }
     }
+
+    document.addEventListener('notifications:new', () => { loadSubscription(); loadApplicationsHistory(); });
 
     async function loadReferral() {
       const result = await Auth.getReferralSummary();

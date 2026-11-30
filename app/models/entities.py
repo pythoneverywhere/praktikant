@@ -101,6 +101,9 @@ class Application(Base, TimestampMixin):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     tariff: Mapped[str] = mapped_column(String(255), nullable=False)
     socials: Mapped[str] = mapped_column(Text, nullable=False)
+    institution: Mapped[str | None] = mapped_column(String(255))
+    course: Mapped[str | None] = mapped_column(String(32))
+    direction: Mapped[str | None] = mapped_column(String(255))
     months: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     status: Mapped[str] = mapped_column(String(64), nullable=False)
     promo_code: Mapped[str | None] = mapped_column(String(32))
@@ -189,3 +192,18 @@ class PromoCodeState(Base, TimestampMixin):
     frozen_at: Mapped[datetime | None]
     frozen_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     freeze_note: Mapped[str | None] = mapped_column(Text)
+
+
+class Notification(Base, TimestampMixin):
+    """Уведомление на сайте (колокольчик в кабинете / админке)."""
+
+    __tablename__ = "notifications"
+    __table_args__ = (Index("ix_notifications_user_read", "user_id", "is_read"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    kind: Mapped[str] = mapped_column(String(64), nullable=False, default="info")
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    link: Mapped[str | None] = mapped_column(String(255))
+    is_read: Mapped[bool] = mapped_column(default=False, nullable=False)

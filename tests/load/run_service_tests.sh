@@ -264,7 +264,7 @@ run_functional_suite() {
   expect_code "ref_bind_sbp" "${code}" "200"
 
   local app1 app2
-  out="$(http_json "POST" "${BASE_URL}/api/applications" "{\"tariff\":\"PRO\",\"socials\":\"@buyer_a\",\"startDate\":\"2026-05-01\",\"endDate\":\"2026-05-31\",\"promoCode\":\"${ref_code}\"}" "${buyer1_cookie}")"
+  out="$(http_json "POST" "${BASE_URL}/api/applications" "{\"tariff\":\"PRO\",\"socials\":\"@buyer_a\",\"institution\":\"Test University\",\"course\":\"3 курс\",\"direction\":\"Economics\",\"startDate\":\"2026-05-01\",\"endDate\":\"2026-05-31\",\"promoCode\":\"${ref_code}\"}" "${buyer1_cookie}")"
   code="$(printf "%s\n" "${out}" | sed -n '1p')"
   body="$(printf "%s\n" "${out}" | sed -n '2,$p')"
   append_result "buyer1_create_app" "${code}"
@@ -272,7 +272,7 @@ run_functional_suite() {
   app1="$(printf "%s" "${body}" | json_get "application.id")"
   [[ -n "${app1}" ]] || fail "Не удалось получить ID первой заявки."
 
-  out="$(http_json "POST" "${BASE_URL}/api/applications" "{\"tariff\":\"PRO\",\"socials\":\"@buyer_b\",\"startDate\":\"2026-06-01\",\"endDate\":\"2026-06-30\",\"promoCode\":\"${ref_code}\"}" "${buyer2_cookie}")"
+  out="$(http_json "POST" "${BASE_URL}/api/applications" "{\"tariff\":\"PRO\",\"socials\":\"@buyer_b\",\"institution\":\"Test University\",\"course\":\"2 курс\",\"direction\":\"Law\",\"startDate\":\"2026-06-01\",\"endDate\":\"2026-06-30\",\"promoCode\":\"${ref_code}\"}" "${buyer2_cookie}")"
   code="$(printf "%s\n" "${out}" | sed -n '1p')"
   body="$(printf "%s\n" "${out}" | sed -n '2,$p')"
   append_result "buyer2_create_app" "${code}"

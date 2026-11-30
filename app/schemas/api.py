@@ -76,6 +76,9 @@ class StepUpStartIn(BaseModel):
 class ApplicationCreateIn(BaseModel):
     tariff: Annotated[str, StringConstraints(max_length=100)]
     socials: Annotated[str, StringConstraints(max_length=1000)]
+    institution: Annotated[str, StringConstraints(max_length=255)] = ""
+    course: Annotated[str, StringConstraints(max_length=32)] = ""
+    direction: Annotated[str, StringConstraints(max_length=255)] = ""
     startDate: Annotated[str, StringConstraints(max_length=32)] | None = None
     endDate: Annotated[str, StringConstraints(max_length=32)] | None = None
     months: Annotated[str, StringConstraints(max_length=32)] | int | None = None

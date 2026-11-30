@@ -8,7 +8,7 @@ from app.models.entities import Application
 from app.repositories.application_repository import ApplicationRepository
 from app.repositories.promo_repository import PromoRepository
 from app.repositories.user_repository import UserRepository
-from app.services.notify import EmailNotifier
+from app.services.notify import NotificationService
 
 
 class ApplicationService:
@@ -17,7 +17,7 @@ class ApplicationService:
         self.apps = ApplicationRepository(db)
         self.promos = PromoRepository(db)
         self.users = UserRepository(db)
-        self.notifier = EmailNotifier()
+        self.notifier = NotificationService(db)
 
     def create_application(
         self,
@@ -27,6 +27,9 @@ class ApplicationService:
         start_date_raw: str,
         end_date_raw: str,
         promo_code: str | None,
+        institution: str = "",
+        course: str = "",
+        direction: str = "",
     ) -> Application:
         # Блокируем строку пользователя: параллельные запросы не создадут две заявки
         # и не применят промокод дважды.
@@ -43,6 +46,15 @@ class ApplicationService:
         normalized_socials = socials.strip()
         if not normalized_socials:
             raise ValueError("Укажите соцсети для связи")
+        normalized_institution = (institution or "").strip()
+        normalized_course = (course or "").strip()
+        normalized_direction = (direction or "").strip()
+        if not normalized_institution:
+            raise ValueError("Укажите учебное заведение")
+        if not normalized_course:
+            raise ValueError("Укажите курс")
+        if not normalized_direction:
+            raise ValueError("Укажите направление подготовки")
         try:
             start_date = date.fromisoformat((start_date_raw or "").strip())
             end_date = date.fromisoformat((end_date_raw or "").strip())
@@ -85,6 +97,9 @@ class ApplicationService:
                 user_id=user_id,
                 tariff=str(pricing["plan_label"]),
                 socials=normalized_socials,
+                institution=normalized_institution,
+                course=normalized_course,
+                direction=normalized_direction,
                 months=weeks,
                 status=AppStatus.WAITING.value,
                 promo_code=normalized_promo,
@@ -106,15 +121,9 @@ class ApplicationService:
         )
         self.db.commit()
         self.db.refresh(app)
-        self.notifier.notify_user(
-            self.users.by_id(user_id),
-            (
-                "📝 Ваша заявка на практику создана.\n"
-                f"Статус: {app.status}\n"
-                f"Тариф: {app.tariff}\n"
-                f"Период: {start_date.isoformat()} → {end_date.isoformat()}"
-            ),
-        )
+        user = self.users.by_id(user_id)
+        self.notifier.application_created(user, app)
+        self.notifier.admin_new_application(user, app)
         return app
 
     def cancel_waiting_application(self, user_id: int, application_id: int) -> Application:
@@ -136,10 +145,9 @@ class ApplicationService:
         )
         self.db.commit()
         self.db.refresh(app)
-        self.notifier.notify_user(
-            self.users.by_id(app.user_id),
-            "🛑 Вы отозвали заявку на практику.",
-        )
+        user = self.users.by_id(app.user_id)
+        self.notifier.application_status_changed(user, app, old, "Вы отозвали заявку.")
+        self.notifier.admin_application_cancelled(user, app)
         return app
 
     def my_subscription(self, user_id: int) -> Application | None:
@@ -172,14 +180,7 @@ class ApplicationService:
         )
         self.db.commit()
         self.db.refresh(app)
-        self.notifier.notify_user(
-            self.users.by_id(app.user_id),
-            (
-                "🔔 Изменение статуса заявки.\n"
-                f"Было: {old}\n"
-                f"Стало: {new_status}"
-            ),
-        )
+        self.notifier.application_status_changed(self.users.by_id(app.user_id), app, old)
         return app
 
     def list_history_map(self, app_ids: list[int]) -> dict:
@@ -198,8 +199,10 @@ class ApplicationService:
             )
         self.db.commit()
         for app in rows:
-            self.notifier.notify_user(
+            self.notifier.application_status_changed(
                 self.users.by_id(app.user_id),
-                "✅ Ваша практика автоматически завершена по дате окончания.",
+                app,
+                AppStatus.ACTIVE.value,
+                "Практика автоматически завершена по дате окончания.",
             )
         return len(rows)

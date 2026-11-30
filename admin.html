@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#0d0c0a">
-  <script src="theme.js?v=20261108"></script>
+  <script src="theme.js?v=20261110"></script>
   <title>Админ-панель — Практика Онлайн</title>
   <link rel="icon" type="image/png" href="./immages/Логотип.png">
   <style>
@@ -181,7 +181,11 @@
       .header-wrap { height: auto; padding: 10px 0; flex-wrap: wrap; justify-content: center; }
     }
   </style>
-  <link rel="stylesheet" href="theme.css?v=20261108">
+  <link rel="stylesheet" href="theme.css?v=20261110">
+  <link rel="stylesheet" href="motion.css?v=20261110">
+  <link rel="stylesheet" href="notifications.css?v=20261130">
+  <script src="notifications.js?v=20261130" defer></script>
+  <script src="motion.js?v=20261110" defer></script>
 </head>
 <body>
   <header>
@@ -421,6 +425,8 @@
       });
     }
 
+    document.addEventListener('notifications:new', () => { loadPractice(); });
+
     async function loadPractice() {
       const result = await Auth.getAdminApplications({ ...practiceState.filters, page: practiceState.page });
       if (!result.ok) { show("err", result.error); return; }
@@ -458,6 +464,9 @@
               <div class="cell">
                 <div class="label">Контакты и даты</div>
                 <div class="value">${escapeHtml(a.socials || "—")}</div>
+                <div class="label" style="margin-top:8px">Учёба</div>
+                <div class="value">${escapeHtml(a.institution || "—")}</div>
+                <div class="value">${escapeHtml([a.course, a.direction].filter(Boolean).join(" • ") || "—")}</div>
                 <div class="label" style="margin-top:8px">Практика</div>
                 <div class="value">${escapeHtml(formatDate(a.practiceStartAt))} - ${escapeHtml(formatDate(a.practiceEndAt))}</div>
                 <div class="label" style="margin-top:8px">Статус</div>

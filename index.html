@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="./immages/Логотип.png">
   <link rel="apple-touch-icon" href="./immages/Логотип.png">
   <meta name="theme-color" content="#0d0c0a">
-  <script src="theme.js?v=20261108"></script>
+  <script src="theme.js?v=20261110"></script>
   <meta name="description" content="Закрываем производственную практику онлайн: любая специальность, любой курс. Тарифы: базовый, продвинутый и максимальный. Быстро, официально, дистанционно.">
   <style>
     :root {
@@ -67,13 +67,19 @@
     .btn-secondary { color: var(--accent); background: transparent; border-color: var(--line-strong); }
     .btn-secondary:hover { background: var(--brand-soft); }
 
-    /* ---------- Hero ---------- */
+    /* ---------- Hero: единая панель (текст + выбор тарифа | иллюстрация) ---------- */
     .hero { padding: 48px 0 36px; }
-    .hero-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 24px; align-items: stretch; }
-    .hero-text, .hero-card {
+    .hero-card {
+      display: grid; grid-template-columns: 1.2fr 1fr; gap: 28px; align-items: stretch;
       background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+      padding: 32px;
     }
-    .hero-text { padding: 32px; display: flex; flex-direction: column; gap: 18px; }
+    .hero-main { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+    .hero-intro { display: flex; flex-direction: column; gap: 18px; }
+    .hero-tariff {
+      display: grid; gap: 14px; margin-top: auto;
+      padding-top: 20px; border-top: 1px solid var(--line);
+    }
 
     .pill {
       display: inline-flex; align-items: center; gap: 10px; width: fit-content;
@@ -84,33 +90,18 @@
 
     h1 { font-size: clamp(1.8rem, 4vw, 3rem); line-height: 1.15; letter-spacing: -0.02em; font-weight: 800; }
     .gold { color: var(--accent); }
-    .lead { color: var(--muted); font-size: clamp(1rem, 2vw, 1.1rem); max-width: 62ch; }
-
-    .points { display: flex; flex-wrap: wrap; gap: 8px; }
-    .point {
-      display: inline-flex; align-items: center; gap: 7px;
-      border: 1px solid var(--line); background: var(--surface-2); color: var(--text);
-      padding: 6px 12px; border-radius: 999px; font-size: 0.9rem; font-weight: 600;
-    }
-    .point::before { content: "✓"; color: var(--accent); font-weight: 900; }
 
     .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 4px; }
 
-    .meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-    .meta-card { border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); padding: 12px 14px; }
-    .meta-card b { display: block; font-size: 1.5rem; font-weight: 800; line-height: 1; margin-bottom: 4px; color: var(--accent); }
-    .meta-card span { color: var(--muted); font-size: 0.87rem; }
-
-    /* ---------- Карточка тарифа ---------- */
-    .hero-card { padding: 24px; display: grid; gap: 16px; align-content: start; }
+    /* ---------- Иллюстрация тарифа ---------- */
     .logo-main {
-      width: 100%; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2);
-      overflow: hidden; min-height: 300px; position: relative;
+      width: 100%; height: 100%; border-radius: 14px; border: 1px solid var(--line); background: var(--surface-2);
+      overflow: hidden; min-height: 300px; position: relative; display: flex;
     }
-    .tariff-media { width: 100%; min-height: 300px; display: flex; align-items: center; justify-content: center; padding: 26px; }
+    .tariff-media { width: 100%; min-height: 300px; flex: 1; display: flex; align-items: center; justify-content: center; padding: 26px; }
     /* Картинка 924×856; значки позиционируются в % от неё, центр блокнота — (724, 459) */
     .tariff-figure {
-      position: relative; width: min(100%, calc(250px * 924 / 856)); aspect-ratio: 924 / 856;
+      position: relative; width: min(100%, calc(320px * 924 / 856)); aspect-ratio: 924 / 856;
     }
     .tariff-base { display: block; width: 100%; height: 100%; }
     .tariff-icon {
@@ -136,15 +127,16 @@
       text-decoration: underline; text-underline-offset: 3px;
     }
 
+    .tariff-buy { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: stretch; }
     .price {
-      display: grid; gap: 4px; width: 100%;
+      display: grid; gap: 4px; width: 100%; align-content: center;
       background: var(--brand-soft); border: 1px solid var(--line-strong); border-radius: 12px; padding: 12px 16px;
     }
     .price-top { display: inline-flex; align-items: baseline; gap: 10px; }
     .price strong { font-size: clamp(1.5rem, 3vw, 2rem); line-height: 1; color: var(--text); }
     .price span { color: var(--muted); font-size: 0.92rem; }
     .old-price { text-decoration: line-through; font-weight: 600; }
-    #buyTariffBtn { width: 100%; padding: 14px 18px; font-size: 1rem; }
+    #buyTariffBtn { padding: 14px 28px; font-size: 1rem; }
 
     .tariff-pills {
       display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px;
@@ -191,18 +183,6 @@
     .compare-wrap {
       margin-top: 10px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); padding: 20px;
     }
-    .compare-tabs {
-      display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 14px; padding: 4px; width: fit-content; max-width: 100%;
-      border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line);
-    }
-    .compare-tab {
-      border: 0; background: transparent; color: var(--muted); border-radius: 9px;
-      padding: 8px 12px; font: inherit; font-size: 0.88rem; font-weight: 700; cursor: pointer;
-    }
-    .compare-tab:hover { color: var(--text); }
-    .compare-tab.active { background: var(--brand); color: var(--on-brand); }
-    .compare-panel { display: none; }
-    .compare-panel.active { display: block; }
     .compare-scroll { overflow-x: auto; }
     .compare-table { width: 100%; border-collapse: collapse; min-width: 560px; }
     .compare-table th, .compare-table td {
@@ -269,7 +249,14 @@
     .footer-link { color: var(--accent); text-decoration: none; border-bottom: 1px solid var(--line-strong); }
 
     @media (max-width: 1024px) {
-      .hero-grid, .contact, .about-wrap { grid-template-columns: 1fr; }
+      .contact, .about-wrap { grid-template-columns: 1fr; }
+      .hero-card { grid-template-columns: 1fr; }
+      /* На узком экране картинка стоит прямо над выбором тарифа, чтобы смена значка была видна */
+      .hero-main { display: contents; }
+      .hero-intro { order: 1; }
+      .hero-visual { order: 2; }
+      .hero-tariff { order: 3; margin-top: 0; padding-top: 0; border-top: 0; }
+      .logo-main, .tariff-media { min-height: 240px; }
       .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
 
@@ -280,11 +267,13 @@
       nav a { font-size: 0.85rem; padding: 7px 8px; }
       .theme-toggle { width: 36px; height: 36px; }
       .hero { padding-top: 20px; }
-      .hero-text, .hero-card { padding: 18px; }
-      .logo-main, .tariff-media { min-height: 220px; }
-      .tariff-media { padding: 18px; }
-      .tariff-figure { width: min(100%, calc(184px * 924 / 856)); }
-      .steps, .meta { grid-template-columns: 1fr; }
+      .hero-card { padding: 18px; gap: 18px; }
+      .tariff-buy { grid-template-columns: 1fr; }
+      #buyTariffBtn { width: 100%; }
+      .logo-main, .tariff-media { min-height: 180px; }
+      .tariff-media { padding: 14px; }
+      .tariff-figure { width: min(100%, calc(150px * 924 / 856)); }
+      .steps { grid-template-columns: 1fr; }
       .tariff-title-row { flex-wrap: wrap; }
       .contact { padding: 18px; }
       .section { padding: 28px 0; }
@@ -295,7 +284,9 @@
       html { scroll-behavior: auto; }
     }
   </style>
-  <link rel="stylesheet" href="theme.css?v=20261108">
+  <link rel="stylesheet" href="theme.css?v=20261110">
+  <link rel="stylesheet" href="motion.css?v=20261110">
+  <script src="motion.js?v=20261110" defer></script>
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -328,41 +319,51 @@
 
   <main id="top">
     <section class="hero container">
-      <div class="hero-grid">
-        <article class="hero-text">
-          <span class="pill"><span class="live"></span>Полностью дистанционно • По всей России</span>
-          <h1>Закрываем учебную практику <span class="gold">быстро и без поездок</span></h1>
-          <p class="lead">
-            Помогаем студентам пройти производственную практику онлайн: устраиваем в компанию,
-            оформляем нужные документы и сопровождаем до финальной сдачи.
-            Подходит для любой специальности и любого курса.
-          </p>
-          <div class="points">
-            <span class="point">Любая специальность</span>
-            <span class="point">Любой курс</span>
-            <span class="point">Без возрастных ограничений</span>
-          </div>
-          <div class="hero-actions">
-            <a class="btn btn-primary" href="#contacts">Получить консультацию<svg class="arrow"><use href="#i-arrow"/></svg></a>
-            <a class="btn btn-secondary" href="#how">Узнать процесс</a>
-          </div>
-          <div class="meta">
-            <div class="meta-card">
-              <b>100%</b>
-              <span>онлайн-формат</span>
-            </div>
-            <div class="meta-card">
-              <b>1-2</b>
-              <span>дня на старт</span>
-            </div>
-            <div class="meta-card">
-              <b>24/7</b>
-              <span>связь в мессенджерах</span>
+      <div class="hero-card">
+        <div class="hero-main">
+          <div class="hero-intro">
+            <span class="pill"><span class="live"></span>Полностью дистанционно • По всей России</span>
+            <h1>Закрываем учебную практику <span class="gold">быстро и дистанционно</span></h1>
+            <div class="hero-actions">
+              <a class="btn btn-primary" href="#contacts">Получить консультацию<svg class="arrow"><use href="#i-arrow"/></svg></a>
+              <a class="btn btn-secondary" href="#how">Как это работает?</a>
             </div>
           </div>
-        </article>
-
-        <aside class="hero-card">
+          <div class="hero-tariff">
+            <div class="tariff-title-row">
+              <div class="tariff-title-left">
+                <div class="tariff-title" id="tariffTitle">Старт</div>
+                <div class="tariff-tagline" id="tariffTagline">Самостоятельное заполнение</div>
+              </div>
+              <a class="tariff-choose-link" href="#compare">Как выбрать тариф?</a>
+            </div>
+            <div class="tariff-pills" id="tariffPills">
+              <button class="tariff-pill active" type="button" data-tariff-id="base">
+                Старт
+                <small>700 ₽ / неделя</small>
+              </button>
+              <button class="tariff-pill" type="button" data-tariff-id="pro">
+                PRO
+                <small>1 150 ₽ / неделя</small>
+              </button>
+              <button class="tariff-pill" type="button" data-tariff-id="max">
+                Эксперт
+                <small>2 800 ₽ / неделя</small>
+              </button>
+            </div>
+            <div class="tariff-buy">
+              <div id="price" class="price">
+                <div class="price-top">
+                  <strong id="tariffPrice">700 ₽/нед</strong>
+                  <span class="old-price" id="tariffOldPrice"></span>
+                </div>
+                <span id="tariffPriceSub">скидка по промокоду 500 ₽ при оформлении от 4 недель</span>
+              </div>
+              <a class="btn btn-primary" href="#" id="buyTariffBtn">Оформить</a>
+            </div>
+          </div>
+        </div>
+        <div class="hero-visual">
           <div class="logo-main">
             <div class="tariff-media" id="tariffMedia">
               <div class="tariff-figure" id="tariffFigure" role="img" aria-label="Тариф «Старт»">
@@ -373,36 +374,7 @@
               </div>
             </div>
           </div>
-          <div class="tariff-title-row">
-            <div class="tariff-title-left">
-              <div class="tariff-title" id="tariffTitle">Старт</div>
-              <div class="tariff-tagline" id="tariffTagline">Самостоятельное прохождение</div>
-            </div>
-            <a class="tariff-choose-link" href="#compare">Как выбрать тариф?</a>
-          </div>
-          <div id="price" class="price">
-            <div class="price-top">
-              <strong id="tariffPrice">700 ₽/нед</strong>
-              <span class="old-price" id="tariffOldPrice"></span>
-            </div>
-            <span id="tariffPriceSub">скидка по промокоду 500 ₽ при оформлении от 4 недель</span>
-          </div>
-          <a class="btn btn-primary" href="#" id="buyTariffBtn">Оформить</a>
-          <div class="tariff-pills" id="tariffPills">
-            <button class="tariff-pill active" type="button" data-tariff-id="base">
-              Старт
-              <small>700 ₽ / неделя</small>
-            </button>
-            <button class="tariff-pill" type="button" data-tariff-id="pro">
-              PRO
-              <small>1 150 ₽ / неделя</small>
-            </button>
-            <button class="tariff-pill" type="button" data-tariff-id="max">
-              Эксперт
-              <small>2 800 ₽ / неделя</small>
-            </button>
-          </div>
-        </aside>
+        </div>
       </div>
     </section>
 
@@ -435,94 +407,28 @@
     <section id="compare" class="section container">
       <span class="eyebrow">Тарифы</span>
       <h2 class="title">Сравнение <span class="gold">тарифов</span></h2>
-      <p class="subtitle">Выберите нужный блок и сравните тарифы по ключевым возможностям.</p>
+      <p class="subtitle">Сравните тарифы по ключевым возможностям.</p>
       <div class="compare-wrap">
-        <div class="compare-tabs" id="compareTabs">
-          <button class="compare-tab active" type="button" data-compare-panel="core">Основные возможности</button>
-          <button class="compare-tab" type="button" data-compare-panel="support">Поддержка и сопровождение</button>
-          <button class="compare-tab" type="button" data-compare-panel="level">Уровень сопровождения</button>
-          <button class="compare-tab" type="button" data-compare-panel="result">Финальный результат</button>
-        </div>
-        <div class="compare-panels">
-          <div class="compare-panel active" data-compare-panel-content="core">
-            <div class="compare-scroll">
-              <table class="compare-table">
-                <thead>
-                  <tr>
-                    <th>Возможности</th>
-                    <th>Старт</th>
-                    <th>PRO</th>
-                    <th>Эксперт</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr class="compare-row"><td>Подключение к практике</td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td></tr>
-                  <tr class="compare-row"><td>Программа практики</td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td></tr>
-                  <tr class="compare-row"><td>Постоянная связь</td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td></tr>
-                  <tr class="compare-row"><td>Контроль выполнения активности</td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-          <div class="compare-panel" data-compare-panel-content="support">
-            <div class="compare-scroll">
-              <table class="compare-table">
-                <thead>
-                  <tr>
-                    <th>Возможности</th>
-                    <th>Старт</th>
-                    <th>PRO</th>
-                    <th>Эксперт</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr class="compare-row"><td>Поддержка по вопросам</td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td></tr>
-                  <tr class="compare-row"><td>Помощь в заполнении дневника</td><td class="compare-no"><span class="compare-icon no">&#10007;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td></tr>
-                  <tr class="compare-row"><td>Помощь в подготовке отчёта</td><td class="compare-no"><span class="compare-icon no">&#10007;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td></tr>
-                  <tr class="compare-row"><td>Проверка и корректировка</td><td class="compare-no"><span class="compare-icon no">&#10007;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-          <div class="compare-panel" data-compare-panel-content="level">
-            <div class="compare-scroll">
-              <table class="compare-table">
-                <thead>
-                  <tr>
-                    <th>Возможности</th>
-                    <th>Старт</th>
-                    <th>PRO</th>
-                    <th>Эксперт</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr class="compare-row"><td>Индивидуальный подход</td><td class="compare-no"><span class="compare-icon no">&#10007;</span></td><td class="compare-no"><span class="compare-icon no">&#10007;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td></tr>
-                  <tr class="compare-row"><td>Персональный куратор</td><td class="compare-no"><span class="compare-icon no">&#10007;</span></td><td class="compare-no"><span class="compare-icon no">&#10007;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td></tr>
-                  <tr class="compare-row"><td>Полное сопровождение процесса</td><td class="compare-no"><span class="compare-icon no">&#10007;</span></td><td class="compare-no"><span class="compare-icon no">&#10007;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td></tr>
-                  <tr class="compare-row"><td>Приоритетная обработка</td><td class="compare-no"><span class="compare-icon no">&#10007;</span></td><td class="compare-no"><span class="compare-icon no">&#10007;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-          <div class="compare-panel" data-compare-panel-content="result">
-            <div class="compare-scroll">
-              <table class="compare-table">
-                <thead>
-                  <tr>
-                    <th>Возможности</th>
-                    <th>Старт</th>
-                    <th>PRO</th>
-                    <th>Эксперт</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr class="compare-row"><td>Подготовка к сдаче</td><td class="compare-no"><span class="compare-icon no">&#10007;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td></tr>
-                  <tr class="compare-row"><td>Рекомендации по защите</td><td class="compare-no"><span class="compare-icon no">&#10007;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td></tr>
-                  <tr class="compare-row"><td>Максимальная экономия времени</td><td class="compare-no"><span class="compare-icon no">&#10007;</span></td><td class="compare-no"><span class="compare-icon no">&#10007;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
+        <div class="compare-scroll">
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th>Возможности</th>
+                <th>Старт</th>
+                <th>PRO</th>
+                <th>Эксперт</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="compare-row"><td>Договор на прохождение практики</td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td></tr>
+              <tr class="compare-row"><td>Заполнение дневника</td><td class="compare-no"><span class="compare-icon no">&#10007;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td></tr>
+              <tr class="compare-row"><td>Заполнение аттестационного листа</td><td class="compare-no"><span class="compare-icon no">&#10007;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td></tr>
+              <tr class="compare-row"><td>Экономия времени</td><td class="compare-no"><span class="compare-icon no">&#10007;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td></tr>
+              <tr class="compare-row"><td>Подготовка отчёта</td><td class="compare-no"><span class="compare-icon no">&#10007;</span></td><td class="compare-no"><span class="compare-icon no">&#10007;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td></tr>
+              <tr class="compare-row"><td>Приоритет</td><td class="compare-no"><span class="compare-icon no">&#10007;</span></td><td class="compare-no"><span class="compare-icon no">&#10007;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td></tr>
+              <tr class="compare-row"><td>Юридическое сопровождение</td><td class="compare-no"><span class="compare-icon no">&#10007;</span></td><td class="compare-no"><span class="compare-icon no">&#10007;</span></td><td class="compare-yes"><span class="compare-icon yes">&#10003;</span></td></tr>
+            </tbody>
+          </table>
         </div>
         <p class="compare-note">Выберите тариф под нужный уровень сопровождения — от стартового набора до полного экспертного формата.</p>
       </div>
@@ -538,22 +444,22 @@
         <article class="step" data-n="1">
           <span class="num">1</span>
           <h3>Оставляете заявку</h3>
-          <p>Пишете нам в удобный мессенджер и рассказываете про срок, вуз и направление.</p>
+          <p>Мы связываемся с вами, обсуждаем детали и объясняем процесс.</p>
         </article>
         <article class="step" data-n="2">
           <span class="num">2</span>
-          <h3>Согласуем детали</h3>
-          <p>Обсуждаем формат, стоимость, дату начала и требования по вашей программе.</p>
+          <h3>Изучаем правила</h3>
+          <p>Изучаем правила проведения практики вашего учебного заведения.</p>
         </article>
         <article class="step" data-n="3">
           <span class="num">3</span>
-          <h3>Запускаем практику</h3>
-          <p>Оформляем процесс дистанционно и ведем вас до завершения периода практики.</p>
+          <h3>Подписываем договор</h3>
+          <p>Подписываем договор на прохождение практики и сопровождаем на всех этапах.</p>
         </article>
         <article class="step" data-n="4">
           <span class="num">4</span>
-          <h3>Передаем пакет</h3>
-          <p>Вы получаете готовые материалы для сдачи практики в учебное заведение.</p>
+          <h3>Финальная сверка</h3>
+          <p>Проводим финальную сверку, готовим и передаём необходимый пакет документов.</p>
         </article>
       </div>
     </section>
@@ -623,14 +529,15 @@
             Напишите или позвоните нам, мы всегда на связи!
           </p>
           <div class="hero-actions">
-            <a style="display: none;" class="btn btn-primary" href="https://t.me/AndreyF5D" target="_blank" rel="noopener noreferrer">Telegram</a>
+            <a class="btn btn-primary" href="https://t.me/+79935231072" target="_blank" rel="noopener noreferrer">Telegram</a>
             <a style="display: none;" class="btn btn-secondary" href="https://vk.com/fjfhfbrht" target="_blank" rel="noopener noreferrer">VK</a>
           </div>
         </div>
         <div class="contact-links">
-          <a style="display: none;" href="tel:+79655555555"><span class="ico"><svg><use href="#i-phone"/></svg></span>+7 (965) 555-55-55<span class="go"><svg><use href="#i-arrow"/></svg></span></a>
-          <a href="mailto:online-praktikant@mail.ru"><span class="ico"><svg><use href="#i-mail"/></svg></span>online-praktikant@mail.ru<span class="go"><svg><use href="#i-arrow"/></svg></span></a>
-          <a href="https://t.me/online_praktika" target="_blank" rel="noopener noreferrer"><span class="ico"><svg><use href="#i-send"/></svg></span>TGK: t.me/online_praktika<span class="go"><svg><use href="#i-arrow"/></svg></span></a>
+          <a href="mailto:info@online-praktikant.ru"><span class="ico"><svg><use href="#i-mail"/></svg></span>info@online-praktikant.ru<span class="go"><svg><use href="#i-arrow"/></svg></span></a>
+          <a href="tel:+79935231072"><span class="ico"><svg><use href="#i-phone"/></svg></span>8 (993) 523-10-72<span class="go"><svg><use href="#i-arrow"/></svg></span></a>
+          <a href="https://t.me/praktika_vsem" target="_blank" rel="noopener noreferrer"><span class="ico"><svg><use href="#i-send"/></svg></span>Telegram-канал: t.me/praktika_vsem<span class="go"><svg><use href="#i-arrow"/></svg></span></a>
+          <a href="https://t.me/+79935231072" target="_blank" rel="noopener noreferrer"><span class="ico"><svg><use href="#i-send"/></svg></span>Написать в Telegram<span class="go"><svg><use href="#i-arrow"/></svg></span></a>
         </div>
       </div>
     </section>
@@ -639,9 +546,11 @@
   <footer>
     <div class="container">
       <p>
-        © 2026 Практика Онлайн. Обложка-визитка. Все данные на странице могут быть изменены по вашему запросу.
-        <a class="footer-link" href="privacy-policy.html">Документы</a>
+        © 2026 Практика Онлайн.
+        <a class="footer-link" href="privacy-policy.html#offer">Публичная оферта</a> ·
+        <a class="footer-link" href="privacy-policy.html#policy">Политика обработки персональных данных</a>
       </p>
+      <p>ИП Маслов Анатолий Фёдорович · ИНН 660406410563 · ОГРНИП 326965800300719</p>
     </div>
   </footer>
   <script src="auth.js?v=20260418"></script>
@@ -658,12 +567,10 @@
     const tariffPrice = document.getElementById('tariffPrice');
     const tariffOldPrice = document.getElementById('tariffOldPrice');
     const tariffPriceSub = document.getElementById('tariffPriceSub');
-    const compareTabs = document.querySelectorAll('.compare-tab');
-    const comparePanels = document.querySelectorAll('.compare-panel');
     const TARIFFS = {
       base: {
         title: 'Старт',
-        tagline: 'Самостоятельное прохождение',
+        tagline: 'Самостоятельное заполнение',
         short: 'Старт',
         weeklyPrice: 700,
         discount: 500,
@@ -677,7 +584,7 @@
       },
       max: {
         title: 'Эксперт',
-        tagline: 'Под ключ',
+        tagline: 'Экономия времени',
         short: 'Эксперт',
         weeklyPrice: 2800,
         discount: 1000,
@@ -718,16 +625,6 @@
     tariffPills.forEach((pill) => {
       pill.addEventListener('click', () => {
         setTariff(pill.dataset.tariffId);
-      });
-    });
-
-    compareTabs.forEach((tab) => {
-      tab.addEventListener('click', () => {
-        const panel = tab.dataset.comparePanel;
-        compareTabs.forEach((btn) => btn.classList.toggle('active', btn === tab));
-        comparePanels.forEach((el) => {
-          el.classList.toggle('active', el.dataset.comparePanelContent === panel);
-        });
       });
     });
 

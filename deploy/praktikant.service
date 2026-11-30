@@ -1,0 +1,27 @@
+[Unit]
+Description=Praktikant (FastAPI)
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=praktikant
+Group=praktikant
+WorkingDirectory=/opt/praktikant/app
+EnvironmentFile=/opt/praktikant/app/.env
+Environment=PYTHONPATH=/opt/praktikant/app
+Environment=PYTHONUNBUFFERED=1
+ExecStartPre=/opt/praktikant/venv/bin/python -c "from app.db.init_db import init_db; init_db()"
+# Один воркер: фоновая задача autocomplete и rate-limit живут в памяти процесса.
+ExecStart=/opt/praktikant/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-server-header
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/praktikant
+
+[Install]
+WantedBy=multi-user.target

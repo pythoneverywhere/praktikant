@@ -111,6 +111,8 @@ class ApplicationRepository(BaseRepository[Application]):
             stmt = stmt.where(
                 (Application.tariff.ilike(q_like))
                 | (Application.socials.ilike(q_like))
+                | (Application.institution.ilike(q_like))
+                | (Application.direction.ilike(q_like))
                 | (Application.promo_code.ilike(q_like))
             )
         count_stmt = select(func.count()).select_from(stmt.subquery())

@@ -8,6 +8,7 @@ from app.models.entities import (
     ApplicationStatusHistory,
     AuthStepUpToken,
     EmailVerificationToken,
+    Notification,
     PasswordResetToken,
     ReferralPayout,
     TrustedDevice,
@@ -93,6 +94,7 @@ class AdminRepository(BaseRepository[AdminAuditLog]):
         self.db.query(PasswordResetToken).filter(PasswordResetToken.user_id == user_id).delete(synchronize_session=False)
         self.db.query(AuthStepUpToken).filter(AuthStepUpToken.user_id == user_id).delete(synchronize_session=False)
         self.db.query(TrustedDevice).filter(TrustedDevice.user_id == user_id).delete(synchronize_session=False)
+        self.db.query(Notification).filter(Notification.user_id == user_id).delete(synchronize_session=False)
         self.db.query(ReferralPayout).filter(ReferralPayout.referrer_user_id == user_id).delete(synchronize_session=False)
         self.db.query(UserActionLog).filter(UserActionLog.user_id == user_id).delete(synchronize_session=False)
         if user and user.referral_code:

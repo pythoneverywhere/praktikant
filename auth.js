@@ -148,10 +148,15 @@ const Auth = {
     });
   },
 
-  createApplication(tariff, socials, startDate, endDate, promoCode) {
+  createApplication(tariff, socials, startDate, endDate, promoCode, study = {}) {
     return this._request("/api/applications", {
       method: "POST",
-      body: { tariff, socials, startDate, endDate, promoCode },
+      body: {
+        tariff, socials, startDate, endDate, promoCode,
+        institution: study.institution || "",
+        course: study.course || "",
+        direction: study.direction || "",
+      },
     });
   },
 

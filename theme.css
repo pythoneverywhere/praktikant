@@ -91,9 +91,55 @@ body {
   height: 20px;
   display: block;
 }
+.theme-toggle.is-switching svg {
+  animation: theme-icon-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes theme-icon-in {
+  from { transform: rotate(-120deg) scale(0.4); opacity: 0; }
+  to   { transform: rotate(0) scale(1); opacity: 1; }
+}
 .theme-toggle--float {
   position: fixed;
   top: 16px;
   right: 16px;
   z-index: 50;
+}
+
+/* ---------- Анимация смены темы ---------- */
+
+/* View Transitions: новая тема раскрывается кругом поверх старой */
+html.theme-vt::view-transition-old(root) {
+  animation: none;
+  mix-blend-mode: normal;
+  z-index: 1;
+}
+html.theme-vt::view-transition-new(root) {
+  mix-blend-mode: normal;
+  z-index: 2;
+  clip-path: circle(0 at var(--vt-x, 50%) var(--vt-y, 50%));
+  animation: theme-reveal 0.56s cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+@keyframes theme-reveal {
+  from { clip-path: circle(0 at var(--vt-x, 50%) var(--vt-y, 50%)); }
+  to   { clip-path: circle(var(--vt-r, 150vmax) at var(--vt-x, 50%) var(--vt-y, 50%)); }
+}
+/* Во время раскрытия отключаем собственные переходы элементов,
+   иначе внутри круга они «догоняют» новые цвета и дают вспышку */
+html.theme-vt *,
+html.theme-vt *::before,
+html.theme-vt *::after {
+  transition: none !important;
+}
+
+/* Запасной вариант для браузеров без View Transitions */
+html.theme-fade,
+html.theme-fade *,
+html.theme-fade *::before,
+html.theme-fade *::after {
+  transition: background-color 0.4s ease, color 0.4s ease, border-color 0.4s ease,
+    fill 0.4s ease, stroke 0.4s ease, box-shadow 0.4s ease !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-toggle.is-switching svg { animation: none; }
 }

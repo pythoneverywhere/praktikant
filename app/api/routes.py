@@ -18,6 +18,7 @@ from app.core.rate_limit import InMemoryRateLimiter
 from app.core.request_meta import get_client_ip
 from app.core.security import PasswordHasher, TokenManager
 from app.repositories.admin_repository import AdminRepository
+from app.repositories.notification_repository import NotificationRepository
 from app.repositories.user_action_repository import UserActionRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.api import (
@@ -128,6 +129,9 @@ def map_application(app, history_map: dict[int, list], user: dict | None = None)
         "userId": app.user_id,
         "tariff": app.tariff,
         "socials": app.socials,
+        "institution": app.institution,
+        "course": app.course,
+        "direction": app.direction,
         "promoCode": app.promo_code,
         "referrerUserId": app.referrer_user_id,
         "weeks": app.months,
@@ -523,6 +527,9 @@ def create_application(
             payload.startDate,
             payload.endDate,
             payload.promoCode,
+            institution=payload.institution,
+            course=payload.course,
+            direction=payload.direction,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -581,6 +588,49 @@ def my_applications(user_id: int = Depends(current_user_id), db: Session = Depen
     items = svc.my_applications(user_id)
     history_map = svc.list_history_map([it.id for it in items])
     return {"applications": [map_application(it, history_map) for it in items]}
+
+
+def map_notification(row) -> dict:
+    return {
+        "id": row.id,
+        "kind": row.kind,
+        "title": row.title,
+        "body": row.body,
+        "link": row.link,
+        "isRead": bool(row.is_read),
+        "createdAt": row.created_at,
+    }
+
+
+@router.get("/notifications")
+def notifications_list(limit: int = 30, user_id: int = Depends(current_user_id), db: Session = Depends(db_dep)):
+    repo = NotificationRepository(db)
+    limit = max(1, min(int(limit), 100))
+    return {
+        "notifications": [map_notification(n) for n in repo.list_by_user(user_id, limit)],
+        "unread": repo.unread_count(user_id),
+    }
+
+
+@router.get("/notifications/unread-count")
+def notifications_unread(user_id: int = Depends(current_user_id), db: Session = Depends(db_dep)):
+    return {"unread": NotificationRepository(db).unread_count(user_id)}
+
+
+@router.post("/notifications/read-all")
+def notifications_read_all(user_id: int = Depends(current_user_id), db: Session = Depends(db_dep)):
+    NotificationRepository(db).mark_all_read(user_id)
+    db.commit()
+    return {"ok": True, "unread": 0}
+
+
+@router.post("/notifications/{notification_id}/read")
+def notifications_read(notification_id: int, user_id: int = Depends(current_user_id), db: Session = Depends(db_dep)):
+    repo = NotificationRepository(db)
+    if not repo.mark_read(user_id, notification_id):
+        raise HTTPException(status_code=404, detail="Уведомление не найдено")
+    db.commit()
+    return {"ok": True, "unread": repo.unread_count(user_id)}
 
 
 @router.post("/referral/code")

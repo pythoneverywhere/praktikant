@@ -132,6 +132,9 @@ async def csrf_origin_guard(request: Request, call_next):
         return await call_next(request)
     if request.method in {"GET", "HEAD", "OPTIONS"}:
         return await call_next(request)
+    # Webhook Т-Банка приходит с сервера банка без Origin; подлинность проверяется подписью Token.
+    if request.url.path == "/api/payments/tbank/notify":
+        return await call_next(request)
 
     host = request.headers.get("host", "")
     origin = request.headers.get("origin", "")

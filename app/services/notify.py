@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 SIGNATURE = (
     "\n\n—\nПрактика Онлайн\n"
-    "info@online-praktikant.ru · 8 (993) 523-10-72\n"
+    "info@online-praktikant.ru\n"
     "Telegram: https://t.me/+79935231072 · Канал: https://t.me/praktika_vsem"
 )
 
@@ -88,11 +88,12 @@ class NotificationService:
 
     # ---------- клиенту ----------
 
-    def application_created(self, user: User | None, app: Application) -> None:
+    def application_created(self, user: User | None, app: Application, paid_amount: int | None = None) -> None:
         if not user:
             return
         title = f"Заявка №{app.id} принята"
-        body = f"Мы получили вашу заявку и скоро свяжемся с вами.\nСтатус: {app.status}\n{_app_summary(app)}"
+        paid = f"Оплата {paid_amount} ₽ получена, спасибо!\n" if paid_amount else ""
+        body = f"{paid}Мы получили вашу заявку и скоро свяжемся с вами.\nСтатус: {app.status}\n{_app_summary(app)}"
         self._push([user], "application_created", title, body, "cabinet.html")
         _send_email_async(
             user.email,
@@ -120,7 +121,7 @@ class NotificationService:
 
     # ---------- администраторам ----------
 
-    def admin_new_application(self, user: User | None, app: Application) -> None:
+    def admin_new_application(self, user: User | None, app: Application, paid_amount: int | None = None) -> None:
         admins, emails = self._admin_recipients()
         client = user.name if user else f"пользователь #{app.user_id}"
         title = f"Новая заявка №{app.id} от {client}"
@@ -136,6 +137,8 @@ class NotificationService:
         ]
         if app.promo_code:
             details.append(f"Промокод: {app.promo_code}")
+        if paid_amount:
+            details.append(f"Оплачено онлайн (Т-Банк): {paid_amount} ₽")
         body = "\n".join(details)
         self._push(admins, "admin_new_application", title, body, "admin.html")
         for email in emails:
@@ -153,3 +156,10 @@ class NotificationService:
         self._push(admins, "admin_application_cancelled", title, body, "admin.html")
         for email in emails:
             _send_email_async(email, f"{title} — Практика Онлайн", f"{body}\n\nАдмин-панель: {self._url('admin.html')}")
+
+    def admin_payment_alert(self, app: Application, text: str) -> None:
+        admins, emails = self._admin_recipients()
+        title = f"Оплата по заявке №{app.id}: требуется внимание"
+        self._push(admins, "admin_payment_alert", title, text, "admin.html")
+        for email in emails:
+            _send_email_async(email, f"{title} — Практика Онлайн", f"{text}\n\nАдмин-панель: {self._url('admin.html')}")

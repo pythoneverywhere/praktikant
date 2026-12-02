@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import PlainTextResponse
 from sqlalchemy.orm import Session
 
 from app.api.deps import (
@@ -45,6 +46,8 @@ from app.services.application_service import ApplicationService
 from app.services.auth_service import AuthService, LoginAttemptsService
 from app.services.email_service import EmailProviderFactory, EmailService
 from app.services.notify import EmailNotifier
+from app.services.payment_service import PaymentService
+from app.services.tbank_client import TBankError
 from app.services.referral_service import ReferralService
 
 router = APIRouter(prefix="/api")
@@ -122,9 +125,29 @@ def map_user(user) -> dict:
     }
 
 
-def map_application(app, history_map: dict[int, list], user: dict | None = None) -> dict:
+def map_payment(payment, include_qr: bool = False) -> dict | None:
+    if not payment:
+        return None
+    data = {
+        "id": payment.id,
+        "status": payment.status,
+        "amount": int(payment.amount or 0) // 100,
+        "paid": payment.paid_at is not None,
+        "paidAt": payment.paid_at,
+        "refunded": payment.refunded_at is not None or payment.status in {"REFUNDING", "ASYNC_REFUNDING", "REFUNDED"},
+        "createdAt": payment.created_at,
+    }
+    if include_qr:
+        data["paymentUrl"] = payment.payment_url
+        data["sbpUrl"] = payment.sbp_payload
+        data["qrSvg"] = payment.sbp_qr_svg
+    return data
+
+
+def map_application(app, history_map: dict[int, list], user: dict | None = None, payment=None) -> dict:
     history_rows = history_map.get(app.id, [])
     return {
+        "payment": map_payment(payment),
         "id": app.id,
         "userId": app.user_id,
         "tariff": app.tariff,
@@ -533,6 +556,13 @@ def create_application(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    payment = None
+    payment_error = None
+    if app.status == AppStatus.AWAITING_PAYMENT.value:
+        try:
+            payment = PaymentService(db).start(app, UserRepository(db).by_id(user_id))
+        except TBankError as exc:
+            payment_error = f"Заявка сохранена, но платёж создать не удалось: {exc}. Повторите оплату из личного кабинета."
     log_user_action(
         db,
         user_id,
@@ -546,7 +576,75 @@ def create_application(
         },
     )
     history_map = svc.list_history_map([app.id])
-    return {"application": map_application(app, history_map)}
+    return {
+        "application": map_application(app, history_map, payment=payment),
+        "payment": map_payment(payment, include_qr=True),
+        "paymentError": payment_error,
+    }
+
+
+def _own_application(db: Session, user_id: int, application_id: int):
+    from app.repositories.application_repository import ApplicationRepository
+
+    app = ApplicationRepository(db).by_id(application_id)
+    if not app or app.user_id != user_id:
+        raise HTTPException(status_code=404, detail="Заявка не найдена")
+    return app
+
+
+@router.post("/applications/{application_id}/pay")
+def pay_application(
+    application_id: int,
+    request: Request,
+    user_id: int = Depends(current_user_id),
+    db: Session = Depends(db_dep),
+):
+    """Ссылка/QR СБП для оплаты заявки: действующий платёж или новый, если прошлый истёк."""
+    limit_or_raise(request, "pay", 20, 10 * 60, "Слишком много попыток оплаты. Попробуйте позже.")
+    app = _own_application(db, user_id, application_id)
+    if app.status != AppStatus.AWAITING_PAYMENT.value:
+        raise HTTPException(status_code=400, detail="Заявка не ожидает оплаты")
+    svc = PaymentService(db)
+    try:
+        payment = svc.ensure_for_app(app, UserRepository(db).by_id(user_id))
+    except TBankError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    db.refresh(app)
+    return {"applicationStatus": app.status, "payment": map_payment(payment, include_qr=True)}
+
+
+@router.get("/applications/{application_id}/payment")
+def application_payment_status(
+    application_id: int,
+    user_id: int = Depends(current_user_id),
+    db: Session = Depends(db_dep),
+):
+    """Статус оплаты для опроса со страницы. Если уведомление банка ещё не пришло — спрашиваем GetState."""
+    app = _own_application(db, user_id, application_id)
+    svc = PaymentService(db)
+    payment = svc.latest_for_app(app.id)
+    if payment and app.status == AppStatus.AWAITING_PAYMENT.value:
+        svc.sync(payment)
+        db.refresh(payment)
+        db.refresh(app)
+    return {"applicationStatus": app.status, "payment": map_payment(payment)}
+
+
+@router.post("/payments/tbank/notify")
+async def tbank_notify(request: Request, db: Session = Depends(db_dep)):
+    """Уведомления (webhook) от Т-Банка. Банк ждёт ответ «OK», иначе повторяет отправку."""
+    try:
+        payload = await request.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Bad request") from exc
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="Bad request")
+    from starlette.concurrency import run_in_threadpool
+
+    ok = await run_in_threadpool(PaymentService(db).handle_notification, payload)
+    if not ok:
+        raise HTTPException(status_code=403, detail="Invalid token")
+    return PlainTextResponse("OK")
 
 
 @router.post("/applications/{application_id}/cancel")
@@ -579,7 +677,8 @@ def my_subscription(user_id: int = Depends(current_user_id), db: Session = Depen
     if not app:
         return {"subscription": None}
     history_map = svc.list_history_map([app.id])
-    return {"subscription": map_application(app, history_map)}
+    payment = PaymentService(db).latest_for_app(app.id)
+    return {"subscription": map_application(app, history_map, payment=payment)}
 
 
 @router.get("/my/applications")
@@ -587,7 +686,8 @@ def my_applications(user_id: int = Depends(current_user_id), db: Session = Depen
     svc = ApplicationService(db)
     items = svc.my_applications(user_id)
     history_map = svc.list_history_map([it.id for it in items])
-    return {"applications": [map_application(it, history_map) for it in items]}
+    payments = PaymentService(db).latest_map([it.id for it in items])
+    return {"applications": [map_application(it, history_map, payment=payments.get(it.id)) for it in items]}
 
 
 def map_notification(row) -> dict:
@@ -877,12 +977,14 @@ def admin_applications(
     apps, total = svc.list_admin_applications(q, status, tariff, promo, date_from, date_to, page, page_size)
     history_map = app_svc.list_history_map([a.id for a in apps])
     user_map = {a.user_id: user_repo.by_id(a.user_id) for a in apps}
+    payments = PaymentService(db).latest_map([a.id for a in apps])
     return {
         "applications": [
             map_application(
                 a,
                 history_map,
                 map_user(user_map[a.user_id]) if user_map.get(a.user_id) else {"id": a.user_id},
+                payment=payments.get(a.id),
             )
             for a in apps
         ],
@@ -909,6 +1011,8 @@ def admin_application_status(
         app = app_svc.set_status(application_id, payload.status, admin_id)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     AdminRepository(db).log_action(
         admin_id,
         "application_status_changed",

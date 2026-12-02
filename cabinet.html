@@ -493,6 +493,7 @@
         <p id="subHint">Для оформления практики перейдите на страницу заявки.</p>
         <div class="btn-group">
           <a href="apply.html" class="btn"><svg><use href="#i-plus"/></svg>Оформить/продлить подписку</a>
+          <a class="btn" id="payApplicationBtn" href="#" style="display:none;">Оплатить заявку</a>
           <button class="btn btn-outline" type="button" id="cancelApplicationBtn" style="display:none;">Отозвать заявку</button>
           <button class="btn btn-outline history-toggle" type="button" id="toggleHistoryBtn"><span id="toggleHistoryLabel">Развернуть историю заявок</span><svg class="chev"><use href="#i-chev"/></svg></button>
         </div>
@@ -572,7 +573,7 @@
     </div>
   </main>
 
-  <script src="auth.js?v=20260421"></script>
+  <script src="auth.js?v=20261130"></script>
   <script>
     let currentUser = null;
     const SECTION_TO_PANEL = {
@@ -637,10 +638,15 @@
         .replace(/'/g, '&#39;');
     }
 
+    let paymentSynced = false;
+    const paymentReturn = new URLSearchParams(location.search).get('payment');
+    if (paymentReturn) history.replaceState(null, '', 'cabinet.html');
+
     function statusClass(status) {
       const s = String(status || '').toLowerCase();
       if (s.startsWith('актив')) return 'status--active';
-      if (s.startsWith('ждёт') || s.startsWith('ждет') || s.includes('обработ') || s.includes('pending')) return 'status--pending';
+      if (s.startsWith('ждёт') || s.startsWith('ждет') || s.startsWith('ожидает') || s.includes('обработ') || s.includes('pending')) return 'status--pending';
+      if (s.startsWith('не оплач')) return 'status--rejected';
       if (s.startsWith('заверш') || s.includes('выплач') || s.includes('одобр')) return 'status--done';
       if (s.startsWith('отклон') || s.startsWith('отозван') || s.includes('отмен')) return 'status--rejected';
       return 'status--none';
@@ -777,9 +783,19 @@
         document.getElementById('subHint').textContent = 'Не удалось загрузить подписку.';
         return;
       }
-      const sub = result.subscription;
+      let sub = result.subscription;
+      // Вернулись с платёжной страницы или ждём оплату: один раз сверяем статус с банком.
+      if (sub && sub.status === 'Ожидает оплаты' && !paymentSynced) {
+        paymentSynced = true;
+        const ps = await Auth.getPaymentStatus(sub.id);
+        if (ps.ok && ps.applicationStatus && ps.applicationStatus !== sub.status) {
+          return loadSubscription();
+        }
+      }
       currentSubscription = sub || null;
       const cancelBtn = document.getElementById('cancelApplicationBtn');
+      const payBtn = document.getElementById('payApplicationBtn');
+      payBtn.style.display = 'none';
       const heroStatus = document.getElementById('heroStatus');
       renderPracticeProgress(sub);
       if (!sub) {
@@ -813,7 +829,18 @@
       document.getElementById('subHint').textContent = sub.socials
         ? `Контакты в заявке: ${sub.socials}`
         : 'Заявка загружена.';
-      cancelBtn.style.display = sub.status === 'Ждёт подтверждения' ? 'inline-flex' : 'none';
+      const awaitingPayment = sub.status === 'Ожидает оплаты';
+      cancelBtn.style.display = (sub.status === 'Ждёт подтверждения' || awaitingPayment) ? 'inline-flex' : 'none';
+      cancelBtn.textContent = awaitingPayment ? 'Отменить заявку' : 'Отозвать заявку';
+      if (awaitingPayment) {
+        payBtn.href = `apply.html?pay=${encodeURIComponent(sub.id)}`;
+        payBtn.style.display = 'inline-flex';
+        document.getElementById('subHint').textContent = 'Заявка ещё не оплачена. Оплатите её через СБП — после оплаты мы возьмём её в работу.';
+      } else if (sub.payment && sub.payment.paid && !sub.payment.refunded) {
+        document.getElementById('subHint').textContent += ` · Оплачено ${formatMoney(sub.payment.amount)}`;
+      } else if (sub.payment && sub.payment.refunded) {
+        document.getElementById('subHint').textContent += ' · Оплата возвращена';
+      }
     }
 
     function renderHistory(items) {

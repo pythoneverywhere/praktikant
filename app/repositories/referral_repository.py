@@ -15,6 +15,8 @@ class ReferralRepository(BaseRepository[ReferralPayout]):
                 Application.user_id == user_id,
                 Application.promo_code.is_not(None),
                 func.length(func.trim(Application.promo_code)) > 0,
+                # Неоплаченная (истёкшая/отменённая до оплаты) заявка промокод не «сжигает».
+                Application.status != AppStatus.UNPAID.value,
             )
             .limit(1)
         )

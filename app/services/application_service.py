@@ -2,6 +2,7 @@ from datetime import UTC, date, datetime, time, timedelta
 
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.constants import AppStatus
 from app.core.domain import calculate_weeks_between, now_utc, pricing_for_tariff, referral_terms_for_tariff
 from app.models.entities import Application
@@ -41,6 +42,11 @@ class ApplicationService:
         existing_waiting = self.apps.first_by_user_and_status(user_id, AppStatus.WAITING.value)
         if existing_waiting:
             raise ValueError("У вас уже есть активная заявка в ожидании. Отзовите ее или дождитесь решения.")
+        existing_unpaid = self.apps.first_by_user_and_status(user_id, AppStatus.AWAITING_PAYMENT.value)
+        if existing_unpaid:
+            raise ValueError(
+                f"У вас есть неоплаченная заявка №{existing_unpaid.id}. Оплатите или отмените её в личном кабинете."
+            )
 
         normalized_tariff = tariff.strip()
         normalized_socials = socials.strip()
@@ -92,6 +98,9 @@ class ApplicationService:
             referrer_reward = int(terms["referrer_reward"])
 
         pricing = pricing_for_tariff(normalized_tariff, weeks, buyer_discount)
+        # С подключённым эквайрингом заявка сначала ждёт оплату; админы узнают о ней после оплаты.
+        needs_payment = get_settings().payments_enabled and int(pricing["total_price"]) > 0
+        initial_status = AppStatus.AWAITING_PAYMENT.value if needs_payment else AppStatus.WAITING.value
         app = self.apps.create_application(
             Application(
                 user_id=user_id,
@@ -101,7 +110,7 @@ class ApplicationService:
                 course=normalized_course,
                 direction=normalized_direction,
                 months=weeks,
-                status=AppStatus.WAITING.value,
+                status=initial_status,
                 promo_code=normalized_promo,
                 referrer_user_id=referrer.id if referrer else None,
                 activated_at=datetime.combine(start_date, time.min, tzinfo=UTC),
@@ -115,38 +124,72 @@ class ApplicationService:
         self.apps.add_status_history(
             application_id=app.id,
             old_status=None,
-            new_status=AppStatus.WAITING.value,
+            new_status=initial_status,
             changed_by_user_id=user_id,
             note="Заявка создана пользователем",
         )
         self.db.commit()
         self.db.refresh(app)
-        user = self.users.by_id(user_id)
-        self.notifier.application_created(user, app)
-        self.notifier.admin_new_application(user, app)
+        if not needs_payment:
+            user = self.users.by_id(user_id)
+            self.notifier.application_created(user, app)
+            self.notifier.admin_new_application(user, app)
         return app
 
+    def _payments(self):
+        from app.services.payment_service import PaymentService
+
+        return PaymentService(self.db)
+
     def cancel_waiting_application(self, user_id: int, application_id: int) -> Application:
+        from app.services.tbank_client import TBankError
+
         self.users.lock_by_id(user_id)
-        app = self.apps.by_id(application_id)
+        app = self.apps.lock_by_id(application_id)
         if not app or app.user_id != user_id:
             raise LookupError("Заявка не найдена")
-        if app.status != AppStatus.WAITING.value:
+        if app.status not in (AppStatus.WAITING.value, AppStatus.AWAITING_PAYMENT.value):
             raise ValueError("Отозвать можно только заявку в статусе ожидания")
 
         old = app.status
+        payments = self._payments()
+        if old == AppStatus.AWAITING_PAYMENT.value:
+            payments.cancel_pending_locked(app)
+            self.apps.set_status(app, AppStatus.UNPAID.value, app.activated_at, app.ends_at)
+            self.apps.add_status_history(
+                application_id=app.id,
+                old_status=old,
+                new_status=AppStatus.UNPAID.value,
+                changed_by_user_id=user_id,
+                note="Заявка отменена пользователем до оплаты",
+            )
+            self.db.commit()
+            self.db.refresh(app)
+            return app
+
+        try:
+            refunded = payments.refund_locked(app)
+        except TBankError as exc:
+            self.db.rollback()
+            raise ValueError(f"Не удалось оформить возврат оплаты: {exc}. Напишите нам — вернём вручную.") from exc
+        note = "Заявка отозвана пользователем"
+        if refunded:
+            note += f". Оформлен возврат {int(app.total_price or 0)} ₽"
         self.apps.set_status(app, AppStatus.REJECTED.value, app.activated_at, app.ends_at)
         self.apps.add_status_history(
             application_id=app.id,
             old_status=old,
             new_status=AppStatus.REJECTED.value,
             changed_by_user_id=user_id,
-            note="Заявка отозвана пользователем",
+            note=note,
         )
         self.db.commit()
         self.db.refresh(app)
         user = self.users.by_id(app.user_id)
-        self.notifier.application_status_changed(user, app, old, "Вы отозвали заявку.")
+        user_note = "Вы отозвали заявку."
+        if refunded:
+            user_note += f" Деньги ({int(app.total_price or 0)} ₽) вернутся тем же способом оплаты, обычно в течение нескольких дней."
+        self.notifier.application_status_changed(user, app, old, user_note)
         self.notifier.admin_application_cancelled(user, app)
         return app
 
@@ -157,11 +200,31 @@ class ApplicationService:
         return self.apps.list_by_user(user_id)
 
     def set_status(self, application_id: int, new_status: str, changed_by_user_id: int) -> Application:
-        app = self.apps.by_id(application_id)
+        from app.services.tbank_client import TBankError
+
+        app = self.apps.lock_by_id(application_id)
         if not app:
             raise LookupError("Заявка не найдена")
         if new_status == app.status:
+            self.db.commit()
             return app
+        payments = self._payments()
+        note = "Статус изменен администратором"
+        user_note = ""
+        if app.status == AppStatus.AWAITING_PAYMENT.value:
+            # Админ решил вопрос вручную — онлайн-оплату по заявке больше не принимаем.
+            payments.cancel_pending_locked(app)
+        if new_status == AppStatus.REJECTED.value and app.status in (
+            AppStatus.WAITING.value,
+            AppStatus.AWAITING_PAYMENT.value,
+        ):
+            try:
+                if payments.refund_locked(app):
+                    note += f". Оформлен возврат {int(app.total_price or 0)} ₽"
+                    user_note = f"Оплата {int(app.total_price or 0)} ₽ будет возвращена тем же способом, обычно в течение нескольких дней."
+            except TBankError as exc:
+                self.db.rollback()
+                raise ValueError(f"Не удалось оформить возврат в Т-Банке: {exc}. Статус не изменён.") from exc
         activated_at = app.activated_at
         ends_at = app.ends_at
         if new_status == AppStatus.ACTIVE.value:
@@ -176,11 +239,11 @@ class ApplicationService:
             old_status=old,
             new_status=new_status,
             changed_by_user_id=changed_by_user_id,
-            note="Статус изменен администратором",
+            note=note,
         )
         self.db.commit()
         self.db.refresh(app)
-        self.notifier.application_status_changed(self.users.by_id(app.user_id), app, old)
+        self.notifier.application_status_changed(self.users.by_id(app.user_id), app, old, user_note)
         return app
 
     def list_history_map(self, app_ids: list[int]) -> dict:

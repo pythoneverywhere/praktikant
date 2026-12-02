@@ -16,6 +16,16 @@ class ApplicationRepository(BaseRepository[Application]):
     def by_id(self, application_id: int) -> Application | None:
         return self.db.get(Application, application_id)
 
+    def lock_by_id(self, application_id: int) -> Application | None:
+        """SELECT ... FOR UPDATE: сериализует смену статуса, оплату и возврат по заявке."""
+        stmt = (
+            select(Application)
+            .where(Application.id == application_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return self.db.execute(stmt).scalar_one_or_none()
+
     def list_by_user(self, user_id: int) -> list[Application]:
         stmt = select(Application).where(Application.user_id == user_id).order_by(Application.created_at.desc())
         return list(self.db.execute(stmt).scalars().all())
@@ -33,6 +43,7 @@ class ApplicationRepository(BaseRepository[Application]):
         status_order = case(
             (Application.status == AppStatus.ACTIVE.value, 1),
             (Application.status == AppStatus.WAITING.value, 2),
+            (Application.status == AppStatus.AWAITING_PAYMENT.value, 2),
             (Application.status == AppStatus.COMPLETED.value, 3),
             else_=4,
         )

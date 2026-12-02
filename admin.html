@@ -217,6 +217,8 @@
         <input id="pSearchInput" type="text" placeholder="Поиск: имя, телефон, email, соцсети...">
         <select id="pStatusFilter">
           <option value="">Все статусы</option>
+          <option value="Ожидает оплаты">Ожидает оплаты</option>
+          <option value="Не оплачена">Не оплачена</option>
           <option value="Ждёт подтверждения">Ждёт подтверждения</option>
           <option value="Отклонена">Отклонена</option>
           <option value="Активна">Активна</option>
@@ -329,9 +331,16 @@
     </section>
   </main>
 
-  <script src="auth.js?v=20260421"></script>
+  <script src="auth.js?v=20261130"></script>
   <script>
-    const STATUSES = ["Ждёт подтверждения", "Отклонена", "Активна", "Завершена"];
+    const STATUSES = ["Ожидает оплаты", "Не оплачена", "Ждёт подтверждения", "Отклонена", "Активна", "Завершена"];
+
+    function paymentLabel(p) {
+      if (!p) return "Оплата: —";
+      if (p.refunded) return `Оплата: возврат ${formatMoney(p.amount)}`;
+      if (p.paid) return `Оплачено: ${formatMoney(p.amount)}`;
+      return `Оплата: не оплачено (${p.status})`;
+    }
 
     const okEl = document.getElementById("ok");
     const errEl = document.getElementById("err");
@@ -459,6 +468,7 @@
                 <div class="value">Неделя: ${formatMoney(a.weeklyPrice)}</div>
                 <div class="value">Скидка: ${a.promoDiscount ? ("-" + formatMoney(a.promoDiscount)) : "—"}</div>
                 <div class="value">Итого: ${formatMoney(a.totalPrice)}</div>
+                <div class="value">${escapeHtml(paymentLabel(a.payment))}</div>
                 <div class="value">Реф. выплата: ${a.referralReward ? ("-" + formatMoney(a.referralReward)) : "—"}</div>
               </div>
               <div class="cell">

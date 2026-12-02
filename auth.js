@@ -160,6 +160,14 @@ const Auth = {
     });
   },
 
+  payApplication(applicationId) {
+    return this._request(`/api/applications/${applicationId}/pay`, { method: "POST" });
+  },
+
+  getPaymentStatus(applicationId) {
+    return this._request(`/api/applications/${applicationId}/payment`);
+  },
+
   cancelApplication(applicationId) {
     return this._request(`/api/applications/${applicationId}/cancel`, {
       method: "POST",

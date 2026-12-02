@@ -46,6 +46,21 @@ class Settings(BaseSettings):
     unisender_api_key: str = ""
     unisender_base_url: str = "https://goapi.unisender.ru/ru/transactional/api/v1"
 
+    # Интернет-эквайринг Т-Банка. Пустой TBANK_TERMINAL_KEY = оплата отключена (заявка сразу ждёт подтверждения).
+    tbank_terminal_key: str = ""
+    tbank_password: str = ""
+    tbank_api_url: str = "https://securepay.tinkoff.ru/v2"
+    # Чек 54-ФЗ: передавать ли Receipt (нужна подключённая онлайн-касса), СНО и ставка НДС.
+    tbank_receipt_enabled: bool = True
+    tbank_taxation: str = "usn_income"
+    tbank_vat: str = "none"
+    # Сколько ждём оплату, прежде чем заявка станет «Не оплачена».
+    payment_ttl_minutes: int = 60
+
+    @property
+    def payments_enabled(self) -> bool:
+        return bool(self.tbank_terminal_key.strip() and self.tbank_password.strip())
+
     @property
     def is_production(self) -> bool:
         return self.app_env.strip().lower() in {"production", "prod"}

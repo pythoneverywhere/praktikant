@@ -184,6 +184,27 @@
     .card { position: relative; transition: height 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
     .card-body { transition: opacity 0.3s ease, scale 0.35s ease, filter 0.35s ease; }
     .card.is-success { overflow: hidden; }
+    .pay { display: none; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding: 4px 0; }
+    .card.is-paying .card-body { display: none; }
+    .card.is-paying .pay { display: flex; }
+    .pay h2 { font-size: 1.4rem; }
+    .pay .pay-amount { font-size: 1.8rem; font-weight: 700; color: var(--accent); }
+    .pay .pay-hint { color: var(--muted); max-width: 40ch; }
+    .pay-qr { width: 220px; height: 220px; padding: 10px; background: #fff; border-radius: var(--radius-sm); border: 1px solid var(--line); }
+    .pay-qr img { width: 100%; height: 100%; display: block; }
+    .pay-actions { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 320px; }
+    .pay-actions a, .pay-actions button {
+      display: block; padding: 12px 18px; border-radius: 999px; font: inherit; font-weight: 600; text-decoration: none;
+      text-align: center; cursor: pointer; border: 1px solid var(--line);
+    }
+    .pay-actions .pay-sbp { background: var(--brand); color: var(--on-brand); border-color: transparent; }
+    .pay-actions .pay-alt, .pay-actions .pay-later { background: transparent; color: var(--accent); }
+    .pay-status { color: var(--muted); font-size: 0.95rem; display: flex; align-items: center; gap: 8px; }
+    .pay-status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--warn, #e0a800); animation: pay-pulse 1.2s ease-in-out infinite; }
+    .pay-status.is-error { color: var(--err); }
+    .pay-status.is-error::before { background: var(--err); animation: none; }
+    @keyframes pay-pulse { 50% { opacity: 0.3; } }
+    @media (hover: none) and (pointer: coarse) { .pay-qr { display: none; } }
     .card.is-success .card-body {
       position: absolute; top: 32px; left: 32px; right: 32px;
       opacity: 0; scale: 0.96; filter: blur(4px); pointer-events: none;
@@ -254,9 +275,9 @@
       <div class="field">
         <label for="tariff">Тариф</label>
         <select id="tariff" required>
-          <option value="Старт">Старт (700 ₽/неделя)</option>
-          <option value="PRO">PRO (1 150 ₽/неделя)</option>
-          <option value="Эксперт">Эксперт (2 800 ₽/неделя)</option>
+          <option value="Старт">Старт (950 ₽/неделя)</option>
+          <option value="PRO">PRO (1 600 ₽/неделя)</option>
+          <option value="Эксперт">Эксперт (3 000 ₽/неделя)</option>
         </select>
       </div>
       <div class="field">
@@ -311,6 +332,19 @@
     </form>
     </div>
 
+    <div class="pay" id="pay" aria-live="polite">
+      <h2 id="payTitle">Оплата заявки</h2>
+      <div class="pay-amount" id="payAmount"></div>
+      <p class="pay-hint" id="payHint">Отсканируйте QR-код камерой телефона или в приложении банка и подтвердите оплату через СБП.</p>
+      <div class="pay-qr" id="payQr" hidden><img id="payQrImg" alt="QR-код для оплаты через СБП"></div>
+      <div class="pay-actions">
+        <a class="pay-sbp" id="paySbp" href="#" target="_blank" rel="noopener noreferrer" hidden>Оплатить через СБП</a>
+        <a class="pay-alt" id="payAlt" href="#" rel="noopener noreferrer" hidden>Другой способ оплаты</a>
+        <a class="pay-later" href="cabinet.html">Оплатить позже</a>
+      </div>
+      <div class="pay-status" id="payStatus" role="status">Ожидаем оплату…</div>
+    </div>
+
     <div class="success" id="success" role="status" aria-live="polite">
       <div class="success-badge" aria-hidden="true">
         <svg viewBox="0 0 100 100" fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
@@ -319,7 +353,7 @@
           <path class="tick" d="M32 51l12 12 24-26"/>
         </svg>
       </div>
-      <h2>Заявка отправлена!</h2>
+      <h2 id="successTitle">Заявка отправлена!</h2>
       <p>Мы скоро с вами свяжемся. Статус заявки можно отслеживать в личном кабинете.</p>
       <div class="success-actions">
         <a class="primary-link" href="cabinet.html">В личный кабинет</a>
@@ -328,7 +362,7 @@
     </div>
   </div>
 
-  <script src="auth.js?v=20260418"></script>
+  <script src="auth.js?v=20261130"></script>
   <script>
     const okEl = document.getElementById("ok");
     const errEl = document.getElementById("error");
@@ -338,9 +372,9 @@
     const promoEl = document.getElementById("promoCode");
     const calcEl = document.getElementById("priceCalc");
     const PLANS = {
-      "Старт": { weekly: 700, discount: 500 },
-      "PRO": { weekly: 1150, discount: 750 },
-      "Эксперт": { weekly: 2800, discount: 1000 },
+      "Старт": { weekly: 950, discount: 500 },
+      "PRO": { weekly: 1600, discount: 750 },
+      "Эксперт": { weekly: 3000, discount: 1000 },
     };
 
     function showOk(msg) {
@@ -436,6 +470,107 @@
       }
     }
 
+    // ---------- Оплата (СБП через Т-Банк) ----------
+    const payEl = {
+      title: document.getElementById("payTitle"),
+      amount: document.getElementById("payAmount"),
+      hint: document.getElementById("payHint"),
+      qr: document.getElementById("payQr"),
+      qrImg: document.getElementById("payQrImg"),
+      sbp: document.getElementById("paySbp"),
+      alt: document.getElementById("payAlt"),
+      status: document.getElementById("payStatus"),
+    };
+    let payPollTimer = null;
+    const isTouch = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
+
+    function setPayStatus(text, isError = false) {
+      payEl.status.textContent = text;
+      payEl.status.classList.toggle("is-error", isError);
+    }
+
+    function safeHttpUrl(raw) {
+      try {
+        const u = new URL(raw);
+        return u.protocol === "https:" ? u.href : "";
+      } catch (_) {
+        return "";
+      }
+    }
+
+    function svgToDataUrl(svg) {
+      const bytes = new TextEncoder().encode(svg);
+      let bin = "";
+      bytes.forEach((b) => { bin += String.fromCharCode(b); });
+      return "data:image/svg+xml;base64," + btoa(bin);
+    }
+
+    function showPayment(applicationId, payment) {
+      const sbpUrl = safeHttpUrl(payment.sbpUrl || "");
+      const altUrl = safeHttpUrl(payment.paymentUrl || "");
+      payEl.title.textContent = `Оплата заявки №${applicationId}`;
+      payEl.amount.textContent = `${Number(payment.amount || 0).toLocaleString("ru-RU")} ₽`;
+      if (payment.qrSvg && !isTouch) {
+        payEl.qrImg.src = svgToDataUrl(payment.qrSvg);
+        payEl.qr.hidden = false;
+      } else {
+        payEl.qr.hidden = true;
+      }
+      payEl.sbp.hidden = !sbpUrl;
+      if (sbpUrl) payEl.sbp.href = sbpUrl;
+      payEl.alt.hidden = !altUrl;
+      if (altUrl) {
+        payEl.alt.href = altUrl;
+        payEl.alt.textContent = sbpUrl ? "Другой способ оплаты" : "Перейти к оплате";
+      }
+      payEl.hint.textContent = sbpUrl
+        ? (isTouch
+          ? "Нажмите «Оплатить через СБП» и выберите свой банк — подтвердите оплату в приложении."
+          : "Отсканируйте QR-код камерой телефона или в приложении банка и подтвердите оплату через СБП.")
+        : "Нажмите «Перейти к оплате» — откроется защищённая платёжная страница Т-Банка.";
+      setPayStatus("Ожидаем оплату…");
+      animateCardHeight(() => applyCard.classList.add("is-paying"));
+      applyCard.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "center" });
+      startPayPolling(applicationId);
+    }
+
+    function startPayPolling(applicationId) {
+      clearInterval(payPollTimer);
+      const startedAt = Date.now();
+      payPollTimer = setInterval(async () => {
+        if (document.hidden) return;
+        if (Date.now() - startedAt > 70 * 60 * 1000) {
+          clearInterval(payPollTimer);
+          setPayStatus("Время на оплату истекло. Создайте заявку заново.", true);
+          return;
+        }
+        const res = await Auth.getPaymentStatus(applicationId);
+        if (!res.ok) return;
+        if (res.payment && res.payment.paid) {
+          clearInterval(payPollTimer);
+          applyCard.classList.remove("is-paying");
+          document.getElementById("successTitle").textContent = "Оплата прошла, заявка отправлена!";
+          showSuccess();
+        } else if (res.applicationStatus && res.applicationStatus !== "Ожидает оплаты") {
+          clearInterval(payPollTimer);
+          setPayStatus(`Статус заявки: ${res.applicationStatus}`, true);
+        }
+      }, 3000);
+    }
+
+    async function openPaymentFor(applicationId) {
+      const res = await Auth.payApplication(applicationId);
+      if (!res.ok || !res.payment) {
+        showErr(res.error || "Не удалось открыть оплату");
+        return;
+      }
+      if (res.payment.paid) {
+        location.href = "cabinet.html";
+        return;
+      }
+      showPayment(applicationId, res.payment);
+    }
+
     document.getElementById("againBtn").addEventListener("click", () => {
       animateCardHeight(hideSuccess);
     });
@@ -492,6 +627,9 @@
       if (!(await Auth.isLoggedIn())) {
         location.href = "login.html";
       }
+
+      const payFor = Number(new URLSearchParams(location.search).get("pay"));
+      if (payFor > 0) openPaymentFor(payFor);
 
       const fromQuery = new URLSearchParams(location.search).get("tariff");
       if (fromQuery) {
@@ -576,6 +714,17 @@
       document.getElementById("socials").value = "";
       promoEl.value = "";
       updateCalc();
+      const app = result.application || {};
+      if (app.status === "Ожидает оплаты") {
+        setBtnState(null);
+        if (result.payment) {
+          showPayment(app.id, result.payment);
+        } else {
+          showErr(result.paymentError || "Заявка сохранена, но оплату открыть не удалось. Оплатите её из личного кабинета.");
+        }
+        return;
+      }
+      document.getElementById("successTitle").textContent = "Заявка отправлена!";
       showSuccess();
     });
   </script>

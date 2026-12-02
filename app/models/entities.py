@@ -117,6 +117,30 @@ class Application(Base, TimestampMixin):
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now(), nullable=False)
 
 
+class Payment(Base, TimestampMixin):
+    __tablename__ = "payments"
+    __table_args__ = (
+        Index("ix_payments_application_id", "application_id"),
+        Index("ix_payments_provider_payment_id", "provider_payment_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    application_id: Mapped[int] = mapped_column(ForeignKey("applications.id"), nullable=False)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    provider: Mapped[str] = mapped_column(String(32), nullable=False, default="tbank")
+    order_id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    provider_payment_id: Mapped[str | None] = mapped_column(String(64))
+    amount: Mapped[int] = mapped_column(Integer, nullable=False)  # в копейках
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="CREATING")
+    payment_url: Mapped[str | None] = mapped_column(Text)
+    sbp_payload: Mapped[str | None] = mapped_column(Text)
+    sbp_qr_svg: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)
+    paid_at: Mapped[datetime | None]
+    refunded_at: Mapped[datetime | None]
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
 class ApplicationStatusHistory(Base, TimestampMixin):
     __tablename__ = "application_status_history"
     __table_args__ = (Index("ix_status_history_application_id", "application_id"),)

@@ -7,167 +7,43 @@
   <script src="theme.js?v=20261110"></script>
   <title>Заявка на тариф — Практика Онлайн</title>
   <link rel="icon" type="image/png" href="./immages/Логотип.png">
+  <link rel="preload" href="./fonts/inter-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="site.css?v=20261206b">
   <style>
-    :root {
-      --radius: 20px;
-      --radius-sm: 14px;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: "Inter", "Segoe UI", Roboto, Arial, sans-serif;
-      color: var(--text);
-      background:
-        var(--bg);
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 24px;
-    }
-    .card {
-      width: 100%;
-      max-width: 560px;
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: var(--radius);
-      box-shadow: none;
-      padding: 32px;
-    }
-    .logo { width: 190px; display: block; margin: 0 auto 20px; }
-    h1 { font-size: 1.6rem; text-align: center; margin-bottom: 8px; }
-    .sub { text-align: center; color: var(--muted); margin-bottom: 20px; }
-    .field { margin-bottom: 14px; }
-    .field label {
-      display: block;
-      margin-bottom: 6px;
-      color: var(--muted);
-      font-weight: 600;
-      font-size: 0.92rem;
-    }
-    .field select,
-    .field textarea,
-    .field input {
-      width: 100%;
-      border: 1px solid var(--line-strong);
-      background: var(--surface-2);
-      color: var(--text);
-      border-radius: var(--radius-sm);
-      padding: 12px 13px;
-      font-size: 0.96rem;
-      outline: none;
-      transition: border-color 0.24s ease, box-shadow 0.24s ease, background 0.24s ease;
-    }
-    .field select:focus,
-    .field textarea:focus,
-    .field input:focus {
-      border-color: var(--line-strong);
-      box-shadow: none;
-      background: var(--surface-2);
-    }
-    .promo-wrap {
-      position: relative;
-    }
+    /* Заявка и оплата — DESIGN.md 1.9. Общие компоненты: site.css. */
+    .apply-card { --pad: 32px; max-width: 560px; padding: var(--pad); }
+    @media (max-width: 719px) { .apply-card { --pad: 24px; padding: var(--pad) 20px; } }
+
+    .promo-wrap { position: relative; }
     .promo-wrap::before {
-      content: "PROMO";
-      position: absolute;
-      left: 10px;
-      top: 50%;
-      transform: translateY(-50%);
-      font-size: 0.72rem;
-      font-weight: 700;
-      color: var(--accent);
-      letter-spacing: 0.06em;
-      pointer-events: none;
-      opacity: 0.9;
+      content: "PROMO"; position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+      font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: var(--accent); pointer-events: none;
     }
-    .promo-wrap input {
-      padding-left: 68px;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-    }
-    .field textarea { min-height: 120px; resize: vertical; }
-    .consent-row {
-      display: flex;
-      align-items: flex-start;
-      gap: 10px;
-      margin: 4px 0 14px;
-      font-size: 0.9rem;
-      color: var(--muted);
-      line-height: 1.45;
-      cursor: pointer;
-    }
-    .consent-row input[type="checkbox"] { margin-top: 3px; flex-shrink: 0; width: auto; }
-    .consent-row a { color: var(--accent); }
+    .field .promo-wrap input { padding-left: 64px; text-transform: uppercase; letter-spacing: 0.06em; }
+
+    /* Расчёт стоимости */
     .calc {
-      border: 1px solid var(--line-strong);
-      border-radius: 12px;
-      background: var(--surface-2);
-      padding: 12px;
-      margin-bottom: 14px;
-      color: var(--muted);
-      font-size: 0.92rem;
+      margin: 4px 0 20px; padding: 16px 20px; border-radius: var(--r-card);
+      background: rgba(var(--tint), 0.02); border: 1px solid var(--line);
+      font-size: 14px; line-height: 1.8; color: var(--muted); font-variant-numeric: tabular-nums;
     }
-    .calc b { color: var(--accent); font-size: 1.06rem; }
-    .btn {
-      width: 100%;
-      border: none;
-      border-radius: var(--radius-sm);
-      padding: 13px;
-      font-size: 1rem;
-      font-weight: 700;
-      cursor: pointer;
-      color: #1a1307;
-      background: var(--brand);
-      box-shadow: none;
-    }
-    .ok, .error {
-      border-radius: 10px;
-      padding: 10px 14px;
-      margin-bottom: 14px;
-      display: none;
-      font-size: 0.92rem;
-    }
-    .ok {
-      background: var(--ok-soft);
-      border: 1px solid var(--ok);
-      color: var(--ok-text);
-    }
-    .error {
-      background: var(--err-soft);
-      border: 1px solid var(--err);
-      color: var(--err-text);
-    }
-    .back {
-      position: absolute;
-      top: 20px;
-      left: 20px;
-      color: var(--muted);
-      text-decoration: none;
-      font-weight: 600;
-      font-size: 0.92rem;
-      border: 1px solid var(--line);
-      padding: 8px 14px;
-      border-radius: 10px;
-      background: var(--surface-2);
+    .calc b {
+      display: block; margin-top: 8px; padding-top: 12px; border-top: 1px solid rgba(var(--tint), 0.08);
+      font-size: 20px; line-height: 1.3; font-weight: 600; letter-spacing: 0.2px; color: var(--accent);
     }
 
-    /* ---------- Анимация отправки заявки ---------- */
-    .btn { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 10px;
-      transition: background-color 0.3s ease, color 0.3s ease, transform 0.18s ease, box-shadow 0.3s ease; }
+    /* ---------- Кнопка отправки: загрузка, успех, ошибка ---------- */
+    #submitBtn { position: relative; overflow: hidden; transition: background-color 0.3s ease, color 0.3s ease, transform 0.18s ease, box-shadow 0.3s ease; }
+    #submitBtn[disabled] { opacity: 1; cursor: progress; }
     .btn .btn-label { transition: opacity 0.2s ease, translate 0.25s ease; }
     .btn .btn-spinner, .btn .btn-check {
-      position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px;
+      position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; margin: -10px 0 0 -10px;
       opacity: 0; scale: 0.5; transition: opacity 0.2s ease, scale 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
     }
-    .btn .btn-spinner {
-      border-radius: 50%; border: 2.5px solid currentColor; border-right-color: transparent;
-      animation: apply-spin 0.7s linear infinite;
-    }
-    .btn.is-loading { cursor: progress; }
+    .btn .btn-spinner { border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: apply-spin 0.7s linear infinite; }
     .btn.is-loading .btn-label { opacity: 0; translate: 0 -8px; }
     .btn.is-loading .btn-spinner { opacity: 1; scale: 1; }
-    .btn.is-done { background: var(--ok); color: #fff; box-shadow: 0 10px 28px -12px var(--ok); }
+    .btn.is-done { background: var(--ok); color: #10180a; }
     .btn.is-done .btn-label { opacity: 0; translate: 0 -8px; }
     .btn.is-done .btn-check { opacity: 1; scale: 1; }
     .btn.is-done .btn-check path { animation: apply-draw 0.45s ease-out 0.1s both; }
@@ -178,39 +54,33 @@
       10%, 90% { translate: -2px 0; } 20%, 80% { translate: 4px 0; }
       30%, 50%, 70% { translate: -7px 0; } 40%, 60% { translate: 7px 0; }
     }
-    .error.is-shown { animation: apply-slide 0.35s cubic-bezier(0.22, 1, 0.36, 1); }
+    .alert.is-shown { animation: apply-slide 0.35s cubic-bezier(0.22, 1, 0.36, 1); }
     @keyframes apply-slide { from { opacity: 0; translate: 0 -8px; } to { opacity: 1; translate: 0 0; } }
 
+    /* ---------- Карточка: форма → оплата → успех ---------- */
     .card { position: relative; transition: height 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
     .card-body { transition: opacity 0.3s ease, scale 0.35s ease, filter 0.35s ease; }
     .card.is-success { overflow: hidden; }
-    .pay { display: none; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding: 4px 0; }
-    .card.is-paying .card-body { display: none; }
-    .card.is-paying .pay { display: flex; }
-    .pay h2 { font-size: 1.4rem; }
-    .pay .pay-amount { font-size: 1.8rem; font-weight: 700; color: var(--accent); }
-    .pay .pay-hint { color: var(--muted); max-width: 40ch; }
-    .pay-qr { width: 220px; height: 220px; padding: 10px; background: #fff; border-radius: var(--radius-sm); border: 1px solid var(--line); }
-    .pay-qr img { width: 100%; height: 100%; display: block; }
-    .pay-actions { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 320px; }
-    .pay-actions a, .pay-actions button {
-      display: block; padding: 12px 18px; border-radius: 999px; font: inherit; font-weight: 600; text-decoration: none;
-      text-align: center; cursor: pointer; border: 1px solid var(--line);
-    }
-    .pay-actions .pay-sbp { background: var(--brand); color: var(--on-brand); border-color: transparent; }
-    .pay-actions .pay-alt, .pay-actions .pay-later { background: transparent; color: var(--accent); }
-    .pay-status { color: var(--muted); font-size: 0.95rem; display: flex; align-items: center; gap: 8px; }
-    .pay-status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--warn, #e0a800); animation: pay-pulse 1.2s ease-in-out infinite; }
-    .pay-status.is-error { color: var(--err); }
-    .pay-status.is-error::before { background: var(--err); animation: none; }
-    @keyframes pay-pulse { 50% { opacity: 0.3; } }
-    @media (hover: none) and (pointer: coarse) { .pay-qr { display: none; } }
     .card.is-success .card-body {
-      position: absolute; top: 32px; left: 32px; right: 32px;
+      position: absolute; top: var(--pad); left: var(--pad); right: var(--pad);
       opacity: 0; scale: 0.96; filter: blur(4px); pointer-events: none;
     }
+
+    .pay { display: none; flex-direction: column; align-items: center; text-align: center; gap: 16px; }
+    .card.is-paying .card-body { display: none; }
+    .card.is-paying .pay { display: flex; }
+    .pay h2 { font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: 0.2px; }
+    .pay .pay-amount { font-size: 48px; line-height: 1; font-weight: 600; letter-spacing: 0.3px; color: var(--accent); font-variant-numeric: tabular-nums; }
+    .pay .pay-hint { max-width: 40ch; font-size: 15px; line-height: 1.5; color: var(--muted); }
+    .pay-actions { display: grid; gap: 12px; width: 100%; max-width: 320px; }
+    .pay-status { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+    .pay-status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); animation: pay-pulse 1.2s ease-in-out infinite; }
+    .pay-status.is-error { color: var(--err-text); }
+    .pay-status.is-error::before { background: var(--err); animation: none; }
+    @keyframes pay-pulse { 50% { opacity: 0.3; } }
+
     .success {
-      position: absolute; inset: 0; padding: 32px; display: flex; flex-direction: column;
+      position: absolute; inset: 0; padding: var(--pad); display: flex; flex-direction: column;
       align-items: center; justify-content: center; text-align: center; gap: 12px;
       opacity: 0; visibility: hidden; transition: opacity 0.4s ease 0.2s, visibility 0s linear 0.6s;
     }
@@ -233,21 +103,15 @@
     .card.is-success .success p { animation: apply-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) 1.1s forwards; }
     .card.is-success .success .success-actions { animation: apply-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) 1.2s forwards; }
     @keyframes apply-up { to { opacity: 1; translate: 0 0; } }
-    .success h2 { font-size: 1.5rem; }
-    .success p { color: var(--muted); max-width: 36ch; }
-    .success-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 10px; }
-    .success-actions a, .success-actions button {
-      border-radius: var(--radius-sm); padding: 11px 18px; font: inherit; font-weight: 700; cursor: pointer;
-      text-decoration: none; border: 1px solid var(--line-strong);
-    }
-    .success-actions .primary-link { background: var(--brand); color: var(--on-brand); border-color: transparent; }
-    .success-actions .ghost { background: transparent; color: var(--accent); }
+    .success h2 { font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: 0.2px; }
+    .success p { max-width: 36ch; font-size: 15px; line-height: 1.5; color: var(--muted); }
+    .success-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 8px; }
     .confetti { position: fixed; inset: 0; pointer-events: none; z-index: 100; overflow: hidden; }
     .confetti i { position: absolute; display: block; border-radius: 2px; }
 
     @media (prefers-reduced-motion: reduce) {
       .btn .btn-spinner { animation-duration: 1.6s; }
-      .btn.is-error, .error.is-shown, .card.is-success .success-badge { animation: none; }
+      .btn.is-error, .alert.is-shown, .card.is-success .success-badge { animation: none; }
       .card.is-success .success-badge .ring, .card.is-success .success-badge .fill,
       .card.is-success .success-badge .tick, .card.is-success .success h2,
       .card.is-success .success p, .card.is-success .success .success-actions {
@@ -259,108 +123,139 @@
   <link rel="stylesheet" href="motion.css?v=20261110">
   <script src="motion.js?v=20261110" defer></script>
 </head>
-<body>
-  <a class="back" href="index.html">← На главную</a>
+<body class="page">
+  <header>
+    <nav class="navbar navbar--simple" aria-label="Навигация">
+      <a class="brand" href="index.html" aria-label="Практикант Ру — на главную">
+        <img class="brand-mark" src="./immages/Логотип.png" alt="" width="31" height="24">
+        <img class="brand-full" src="./immages/Название.png" alt="Практикант Ру" width="138" height="32">
+      </a>
+      <div class="nav-links">
+        <a class="nav-link" href="index.html#about">О нас</a>
+        <a class="nav-link" href="index.html#how">Как это работает</a>
+        <a class="nav-link" href="index.html#pricing">Тарифы</a>
+        <a class="nav-link" href="index.html#faq">Вопросы</a>
+      </div>
+      <div class="nav-actions">
+        <a class="nav-link" href="cabinet.html">Личный кабинет</a>
+        <button class="theme-toggle" type="button" aria-label="Сменить тему"></button>
+      </div>
+    </nav>
+  </header>
 
-  <div class="card" id="applyCard">
-    <div class="card-body">
-    <img class="logo" src="./immages/Название.png" alt="Практикант Ру">
-    <h1>Оформление заявки</h1>
-    <p class="sub">Выберите тариф, укажите данные об учёбе, даты практики и соцсети для связи</p>
+  <main class="page-main page-main--center">
+    <div class="card card-panel auth-card apply-card" id="applyCard">
+      <div class="card-body">
+      <div class="page-head page-head--center">
+        <span class="eyebrow">Оформление</span>
+        <h1 class="page-title">Заявка на практику</h1>
+        <p class="page-sub">Выберите тариф, укажите данные об учёбе, даты практики и контакты для связи</p>
+      </div>
 
-    <div class="ok" id="ok"></div>
-    <div class="error" id="error"></div>
+      <div class="alert alert--ok" id="ok" role="status"></div>
+      <div class="alert alert--err" id="error" role="alert"></div>
 
-    <form id="applyForm">
-      <div class="field">
-        <label for="tariff">Тариф</label>
-        <select id="tariff" required>
-          <option value="Старт">Старт (950 ₽/неделя)</option>
-          <option value="PRO">PRO (1 600 ₽/неделя)</option>
-          <option value="Эксперт">Эксперт (3 000 ₽/неделя)</option>
-        </select>
+      <form id="applyForm">
+        <div class="field">
+          <label for="tariff">Тариф</label>
+          <select id="tariff" required>
+            <option value="Старт">Старт (950 ₽/неделя)</option>
+            <option value="PRO">PRO (1 600 ₽/неделя)</option>
+            <option value="Эксперт">Эксперт (3 000 ₽/неделя)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="institution">Учебное заведение</label>
+          <input type="text" id="institution" maxlength="255" placeholder="Например: МГУ им. М. В. Ломоносова" autocomplete="organization" required>
+        </div>
+        <div class="fields-2">
+          <div class="field">
+            <label for="course">Курс</label>
+            <select id="course" required>
+              <option value="" disabled selected>Выберите курс</option>
+              <option value="1 курс">1 курс</option>
+              <option value="2 курс">2 курс</option>
+              <option value="3 курс">3 курс</option>
+              <option value="4 курс">4 курс</option>
+              <option value="5 курс">5 курс</option>
+              <option value="6 курс">6 курс</option>
+              <option value="Магистратура">Магистратура</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="direction">Направление подготовки</label>
+            <input type="text" id="direction" maxlength="255" placeholder="38.03.01 Экономика" required>
+          </div>
+        </div>
+        <div class="fields-2">
+          <div class="field">
+            <label for="startDate">Начало практики</label>
+            <input type="date" id="startDate" required>
+          </div>
+          <div class="field">
+            <label for="endDate">Окончание практики</label>
+            <input type="date" id="endDate" required>
+          </div>
+        </div>
+        <div class="field">
+          <label for="socials">Ваши соцсети / контакты</label>
+          <textarea id="socials" placeholder="Например: Telegram @username, VK, WhatsApp номер..." required></textarea>
+        </div>
+        <div class="field">
+          <label for="promoCode">Промокод — необязательно, действует один раз, от 4 недель</label>
+          <div class="promo-wrap">
+            <input type="text" id="promoCode" placeholder="REF1234">
+          </div>
+        </div>
+        <div class="calc" id="priceCalc" aria-live="polite"></div>
+        <label class="check-row" for="offerAccepted">
+          <input type="checkbox" id="offerAccepted" required>
+          <span>Я ознакомлен(а) и принимаю условия <a href="privacy-policy.html#offer" target="_blank" rel="noopener noreferrer">Публичной оферты</a> и даю согласие на обработку персональных данных в соответствии с <a href="privacy-policy.html#policy" target="_blank" rel="noopener noreferrer">Политикой обработки персональных данных</a>.</span>
+        </label>
+        <button class="btn btn--gold btn--lg btn--block" type="submit" id="submitBtn">
+          <span class="btn-label">Отправить заявку</span>
+          <span class="btn-spinner" aria-hidden="true"></span>
+          <svg class="btn-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" stroke-dasharray="30" stroke-dashoffset="0"/></svg>
+        </button>
+      </form>
       </div>
-      <div class="field">
-        <label for="institution">Учебное заведение</label>
-        <input type="text" id="institution" maxlength="255" placeholder="Например: МГУ им. М. В. Ломоносова" autocomplete="organization" required>
+
+      <div class="pay" id="pay" aria-live="polite">
+        <span class="eyebrow">Оплата через ЮKassa</span>
+        <h2 id="payTitle">Оплата заявки</h2>
+        <div class="pay-amount" id="payAmount"></div>
+        <p class="pay-hint" id="payHint">Нажмите «Перейти к оплате» — откроется защищённая страница ЮKassa. Оплатить можно через СБП, картой, SberPay или ЮMoney.</p>
+        <div class="pay-actions">
+          <a class="btn btn--gold btn--lg pay-go" id="payGo" href="#" target="_blank" rel="noopener noreferrer">Перейти к оплате</a>
+          <a class="btn btn--dark btn--lg pay-later" href="cabinet.html">Оплатить позже</a>
+        </div>
+        <div class="pay-status" id="payStatus" role="status">Ожидаем оплату…</div>
       </div>
-      <div class="field">
-        <label for="course">Курс</label>
-        <select id="course" required>
-          <option value="" disabled selected>Выберите курс</option>
-          <option value="1 курс">1 курс</option>
-          <option value="2 курс">2 курс</option>
-          <option value="3 курс">3 курс</option>
-          <option value="4 курс">4 курс</option>
-          <option value="5 курс">5 курс</option>
-          <option value="6 курс">6 курс</option>
-          <option value="Магистратура">Магистратура</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="direction">Направление подготовки</label>
-        <input type="text" id="direction" maxlength="255" placeholder="Например: 38.03.01 Экономика" required>
-      </div>
-      <div class="field">
-        <label for="startDate">Дата начала практики</label>
-        <input type="date" id="startDate" required>
-      </div>
-      <div class="field">
-        <label for="endDate">Дата окончания практики</label>
-        <input type="date" id="endDate" required>
-      </div>
-      <div class="field">
-        <label for="socials">Ваши соцсети / контакты</label>
-        <textarea id="socials" placeholder="Например: Telegram @username, VK, WhatsApp номер..." required></textarea>
-      </div>
-      <div class="field">
-        <label for="promoCode">Промокод (опционально, можно использовать только один раз)</label>
-        <div class="promo-wrap">
-          <input type="text" id="promoCode" placeholder="Например: REF1234">
+
+      <div class="success" id="success" role="status" aria-live="polite">
+        <div class="success-badge" aria-hidden="true">
+          <svg viewBox="0 0 100 100" fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+            <circle class="fill" cx="50" cy="50" r="42"/>
+            <circle class="ring" cx="50" cy="50" r="44" transform="rotate(-90 50 50)"/>
+            <path class="tick" d="M32 51l12 12 24-26"/>
+          </svg>
+        </div>
+        <h2 id="successTitle">Заявка отправлена!</h2>
+        <p>Мы скоро с вами свяжемся. Статус заявки можно отслеживать в личном кабинете.</p>
+        <div class="success-actions">
+          <a class="btn btn--gold btn--lg primary-link" href="cabinet.html">В личный кабинет</a>
+          <button class="btn btn--dark btn--lg ghost" type="button" id="againBtn">Оформить ещё</button>
         </div>
       </div>
-      <div class="calc" id="priceCalc"></div>
-      <label class="consent-row" for="offerAccepted">
-        <input type="checkbox" id="offerAccepted" required>
-        <span>Я ознакомлен(а) и принимаю условия <a href="privacy-policy.html#offer" target="_blank" rel="noopener noreferrer">Публичной оферты</a> и даю согласие на обработку персональных данных в соответствии с <a href="privacy-policy.html#policy" target="_blank" rel="noopener noreferrer">Политикой обработки персональных данных</a>.</span>
-      </label>
-      <button class="btn" type="submit" id="submitBtn">
-        <span class="btn-label">Отправить заявку</span>
-        <span class="btn-spinner" aria-hidden="true"></span>
-        <svg class="btn-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" stroke-dasharray="30" stroke-dashoffset="0"/></svg>
-      </button>
-    </form>
     </div>
+  </main>
 
-    <div class="pay" id="pay" aria-live="polite">
-      <h2 id="payTitle">Оплата заявки</h2>
-      <div class="pay-amount" id="payAmount"></div>
-      <p class="pay-hint" id="payHint">Отсканируйте QR-код камерой телефона или в приложении банка и подтвердите оплату через СБП.</p>
-      <div class="pay-qr" id="payQr" hidden><img id="payQrImg" alt="QR-код для оплаты через СБП"></div>
-      <div class="pay-actions">
-        <a class="pay-sbp" id="paySbp" href="#" target="_blank" rel="noopener noreferrer" hidden>Оплатить через СБП</a>
-        <a class="pay-alt" id="payAlt" href="#" rel="noopener noreferrer" hidden>Другой способ оплаты</a>
-        <a class="pay-later" href="cabinet.html">Оплатить позже</a>
-      </div>
-      <div class="pay-status" id="payStatus" role="status">Ожидаем оплату…</div>
+  <footer class="footer-mini">
+    <div class="footer-legal">
+      <p>© 2026 Практика Онлайн · <a href="privacy-policy.html#offer">Публичная оферта</a> · <a href="privacy-policy.html#policy">Политика обработки персональных данных</a> · <a href="mailto:info@online-praktikant.ru">info@online-praktikant.ru</a></p>
+      <p>ИП Маслов Анатолий Фёдорович · ИНН 660406410563 · ОГРНИП 326965800300719</p>
     </div>
-
-    <div class="success" id="success" role="status" aria-live="polite">
-      <div class="success-badge" aria-hidden="true">
-        <svg viewBox="0 0 100 100" fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
-          <circle class="fill" cx="50" cy="50" r="42"/>
-          <circle class="ring" cx="50" cy="50" r="44" transform="rotate(-90 50 50)"/>
-          <path class="tick" d="M32 51l12 12 24-26"/>
-        </svg>
-      </div>
-      <h2 id="successTitle">Заявка отправлена!</h2>
-      <p>Мы скоро с вами свяжемся. Статус заявки можно отслеживать в личном кабинете.</p>
-      <div class="success-actions">
-        <a class="primary-link" href="cabinet.html">В личный кабинет</a>
-        <button class="ghost" type="button" id="againBtn">Оформить ещё</button>
-      </div>
-    </div>
-  </div>
+  </footer>
 
   <script src="auth.js?v=20261130"></script>
   <script>
@@ -470,19 +365,14 @@
       }
     }
 
-    // ---------- Оплата (СБП через Т-Банк) ----------
+    // ---------- Оплата (платёжная страница ЮKassa) ----------
     const payEl = {
       title: document.getElementById("payTitle"),
       amount: document.getElementById("payAmount"),
-      hint: document.getElementById("payHint"),
-      qr: document.getElementById("payQr"),
-      qrImg: document.getElementById("payQrImg"),
-      sbp: document.getElementById("paySbp"),
-      alt: document.getElementById("payAlt"),
+      go: document.getElementById("payGo"),
       status: document.getElementById("payStatus"),
     };
     let payPollTimer = null;
-    const isTouch = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
 
     function setPayStatus(text, isError = false) {
       payEl.status.textContent = text;
@@ -498,36 +388,15 @@
       }
     }
 
-    function svgToDataUrl(svg) {
-      const bytes = new TextEncoder().encode(svg);
-      let bin = "";
-      bytes.forEach((b) => { bin += String.fromCharCode(b); });
-      return "data:image/svg+xml;base64," + btoa(bin);
-    }
-
     function showPayment(applicationId, payment) {
-      const sbpUrl = safeHttpUrl(payment.sbpUrl || "");
-      const altUrl = safeHttpUrl(payment.paymentUrl || "");
+      const payUrl = safeHttpUrl(payment.paymentUrl || "");
+      if (!payUrl) {
+        showErr("Не удалось открыть оплату. Попробуйте ещё раз из личного кабинета.");
+        return;
+      }
       payEl.title.textContent = `Оплата заявки №${applicationId}`;
       payEl.amount.textContent = `${Number(payment.amount || 0).toLocaleString("ru-RU")} ₽`;
-      if (payment.qrSvg && !isTouch) {
-        payEl.qrImg.src = svgToDataUrl(payment.qrSvg);
-        payEl.qr.hidden = false;
-      } else {
-        payEl.qr.hidden = true;
-      }
-      payEl.sbp.hidden = !sbpUrl;
-      if (sbpUrl) payEl.sbp.href = sbpUrl;
-      payEl.alt.hidden = !altUrl;
-      if (altUrl) {
-        payEl.alt.href = altUrl;
-        payEl.alt.textContent = sbpUrl ? "Другой способ оплаты" : "Перейти к оплате";
-      }
-      payEl.hint.textContent = sbpUrl
-        ? (isTouch
-          ? "Нажмите «Оплатить через СБП» и выберите свой банк — подтвердите оплату в приложении."
-          : "Отсканируйте QR-код камерой телефона или в приложении банка и подтвердите оплату через СБП.")
-        : "Нажмите «Перейти к оплате» — откроется защищённая платёжная страница Т-Банка.";
+      payEl.go.href = payUrl;
       setPayStatus("Ожидаем оплату…");
       animateCardHeight(() => applyCard.classList.add("is-paying"));
       applyCard.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "center" });

@@ -29,6 +29,7 @@ PUBLIC_FILES = {
     "auth.js",
     "theme.js",
     "theme.css",
+    "site.css",
     "motion.js",
     "motion.css",
     "notifications.js",
@@ -132,8 +133,8 @@ async def csrf_origin_guard(request: Request, call_next):
         return await call_next(request)
     if request.method in {"GET", "HEAD", "OPTIONS"}:
         return await call_next(request)
-    # Webhook Т-Банка приходит с сервера банка без Origin; подлинность проверяется подписью Token.
-    if request.url.path == "/api/payments/tbank/notify":
+    # Webhook ЮKassa приходит без Origin; данным из него не доверяем — статус перечитывается через API ЮKassa.
+    if request.url.path == "/api/payments/yookassa/notify":
         return await call_next(request)
 
     host = request.headers.get("host", "")
@@ -199,4 +200,5 @@ async def static_pages(filename: str):
 
 
 app.mount("/immages", StaticFiles(directory=ROOT / "immages"), name="immages")
+app.mount("/fonts", StaticFiles(directory=ROOT / "fonts"), name="fonts")
 app.mount("/doc", StaticFiles(directory=ROOT / "doc"), name="doc")

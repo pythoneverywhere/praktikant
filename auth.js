@@ -296,3 +296,60 @@ const Auth = {
     });
   },
 };
+
+/**
+ * Кнопка на время запроса: спиннер, бегущий блик и сменяющиеся подписи
+ * («Создаём аккаунт…» → «Отправляем письмо…»). Повторные нажатия игнорируются,
+ * пока запрос не завершится, — отправка письма занимает несколько секунд.
+ */
+async function withBusy(btn, labels, fn) {
+  if (!btn) return fn();
+  if (btn.dataset.busy) return undefined;
+  const list = Array.isArray(labels) ? labels : [labels];
+  const original = btn.innerHTML;
+  btn.dataset.busy = "1";
+  btn.style.minWidth = `${btn.offsetWidth}px`;
+  btn.disabled = true;
+  btn.setAttribute("aria-busy", "true");
+  btn.classList.add("is-busy");
+  btn.innerHTML = '<span class="btn-spin" aria-hidden="true"></span><span class="btn-busy-label"></span>';
+  const label = btn.querySelector(".btn-busy-label");
+  label.textContent = list[0];
+  let step = 0;
+  const timer = list.length > 1
+    ? setInterval(() => {
+        if (step >= list.length - 1) return;
+        step += 1;
+        label.classList.remove("swap");
+        void label.offsetWidth; // перезапуск анимации
+        label.textContent = list[step];
+        label.classList.add("swap");
+      }, 1700)
+    : 0;
+  try {
+    return await fn();
+  } finally {
+    clearInterval(timer);
+    btn.innerHTML = original;
+    btn.disabled = false;
+    btn.removeAttribute("aria-busy");
+    btn.classList.remove("is-busy");
+    btn.style.minWidth = "";
+    delete btn.dataset.busy;
+  }
+}
+
+/** Плавно показать шаг «введите код», прокрутить к нему и поставить курсор в поле. */
+function revealStep(box, input) {
+  if (!box) return;
+  const firstTime = !box.classList.contains("active");
+  box.classList.add("active");
+  if (firstTime) {
+    box.classList.remove("step-in");
+    void box.offsetWidth;
+    box.classList.add("step-in");
+  }
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  box.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+  if (input) setTimeout(() => input.focus({ preventScroll: true }), reduced ? 0 : 450);
+}

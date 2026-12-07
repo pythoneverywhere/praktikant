@@ -142,7 +142,7 @@ class ApplicationService:
         return PaymentService(self.db)
 
     def cancel_waiting_application(self, user_id: int, application_id: int) -> Application:
-        from app.services.tbank_client import TBankError
+        from app.services.yookassa_client import YooKassaError
 
         self.users.lock_by_id(user_id)
         app = self.apps.lock_by_id(application_id)
@@ -169,7 +169,7 @@ class ApplicationService:
 
         try:
             refunded = payments.refund_locked(app)
-        except TBankError as exc:
+        except YooKassaError as exc:
             self.db.rollback()
             raise ValueError(f"Не удалось оформить возврат оплаты: {exc}. Напишите нам — вернём вручную.") from exc
         note = "Заявка отозвана пользователем"
@@ -200,7 +200,7 @@ class ApplicationService:
         return self.apps.list_by_user(user_id)
 
     def set_status(self, application_id: int, new_status: str, changed_by_user_id: int) -> Application:
-        from app.services.tbank_client import TBankError
+        from app.services.yookassa_client import YooKassaError
 
         app = self.apps.lock_by_id(application_id)
         if not app:
@@ -222,9 +222,9 @@ class ApplicationService:
                 if payments.refund_locked(app):
                     note += f". Оформлен возврат {int(app.total_price or 0)} ₽"
                     user_note = f"Оплата {int(app.total_price or 0)} ₽ будет возвращена тем же способом, обычно в течение нескольких дней."
-            except TBankError as exc:
+            except YooKassaError as exc:
                 self.db.rollback()
-                raise ValueError(f"Не удалось оформить возврат в Т-Банке: {exc}. Статус не изменён.") from exc
+                raise ValueError(f"Не удалось оформить возврат через ЮKassa: {exc}. Статус не изменён.") from exc
         activated_at = app.activated_at
         ends_at = app.ends_at
         if new_status == AppStatus.ACTIVE.value:

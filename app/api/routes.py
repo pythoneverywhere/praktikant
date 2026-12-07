@@ -47,7 +47,7 @@ from app.services.auth_service import AuthService, LoginAttemptsService
 from app.services.email_service import EmailProviderFactory, EmailService
 from app.services.notify import EmailNotifier
 from app.services.payment_service import PaymentService
-from app.services.tbank_client import TBankError
+from app.services.yookassa_client import YooKassaError
 from app.services.referral_service import ReferralService
 
 router = APIRouter(prefix="/api")
@@ -125,7 +125,7 @@ def map_user(user) -> dict:
     }
 
 
-def map_payment(payment, include_qr: bool = False) -> dict | None:
+def map_payment(payment, include_url: bool = False) -> dict | None:
     if not payment:
         return None
     data = {
@@ -134,13 +134,11 @@ def map_payment(payment, include_qr: bool = False) -> dict | None:
         "amount": int(payment.amount or 0) // 100,
         "paid": payment.paid_at is not None,
         "paidAt": payment.paid_at,
-        "refunded": payment.refunded_at is not None or payment.status in {"REFUNDING", "ASYNC_REFUNDING", "REFUNDED"},
+        "refunded": payment.refunded_at is not None or payment.status in {"refund_pending", "refunded"},
         "createdAt": payment.created_at,
     }
-    if include_qr:
+    if include_url:
         data["paymentUrl"] = payment.payment_url
-        data["sbpUrl"] = payment.sbp_payload
-        data["qrSvg"] = payment.sbp_qr_svg
     return data
 
 
@@ -561,7 +559,7 @@ def create_application(
     if app.status == AppStatus.AWAITING_PAYMENT.value:
         try:
             payment = PaymentService(db).start(app, UserRepository(db).by_id(user_id))
-        except TBankError as exc:
+        except YooKassaError as exc:
             payment_error = f"Заявка сохранена, но платёж создать не удалось: {exc}. Повторите оплату из личного кабинета."
     log_user_action(
         db,
@@ -578,7 +576,7 @@ def create_application(
     history_map = svc.list_history_map([app.id])
     return {
         "application": map_application(app, history_map, payment=payment),
-        "payment": map_payment(payment, include_qr=True),
+        "payment": map_payment(payment, include_url=True),
         "paymentError": payment_error,
     }
 
@@ -599,7 +597,7 @@ def pay_application(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(db_dep),
 ):
-    """Ссылка/QR СБП для оплаты заявки: действующий платёж или новый, если прошлый истёк."""
+    """Ссылка на платёжную страницу ЮKassa: действующий платёж или новый, если прошлый истёк."""
     limit_or_raise(request, "pay", 20, 10 * 60, "Слишком много попыток оплаты. Попробуйте позже.")
     app = _own_application(db, user_id, application_id)
     if app.status != AppStatus.AWAITING_PAYMENT.value:
@@ -607,10 +605,10 @@ def pay_application(
     svc = PaymentService(db)
     try:
         payment = svc.ensure_for_app(app, UserRepository(db).by_id(user_id))
-    except TBankError as exc:
+    except YooKassaError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     db.refresh(app)
-    return {"applicationStatus": app.status, "payment": map_payment(payment, include_qr=True)}
+    return {"applicationStatus": app.status, "payment": map_payment(payment, include_url=True)}
 
 
 @router.get("/applications/{application_id}/payment")
@@ -619,7 +617,7 @@ def application_payment_status(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(db_dep),
 ):
-    """Статус оплаты для опроса со страницы. Если уведомление банка ещё не пришло — спрашиваем GetState."""
+    """Статус оплаты для опроса со страницы. Если уведомление ещё не пришло — спрашиваем ЮKassa."""
     app = _own_application(db, user_id, application_id)
     svc = PaymentService(db)
     payment = svc.latest_for_app(app.id)
@@ -630,9 +628,9 @@ def application_payment_status(
     return {"applicationStatus": app.status, "payment": map_payment(payment)}
 
 
-@router.post("/payments/tbank/notify")
-async def tbank_notify(request: Request, db: Session = Depends(db_dep)):
-    """Уведомления (webhook) от Т-Банка. Банк ждёт ответ «OK», иначе повторяет отправку."""
+@router.post("/payments/yookassa/notify")
+async def yookassa_notify(request: Request, db: Session = Depends(db_dep)):
+    """Уведомления (webhook) ЮKassa. Любой ответ кроме 200 — ЮKassa повторит отправку."""
     try:
         payload = await request.json()
     except ValueError as exc:
@@ -641,9 +639,10 @@ async def tbank_notify(request: Request, db: Session = Depends(db_dep)):
         raise HTTPException(status_code=400, detail="Bad request")
     from starlette.concurrency import run_in_threadpool
 
-    ok = await run_in_threadpool(PaymentService(db).handle_notification, payload)
-    if not ok:
-        raise HTTPException(status_code=403, detail="Invalid token")
+    try:
+        await run_in_threadpool(PaymentService(db).handle_notification, payload)
+    except YooKassaError as exc:
+        raise HTTPException(status_code=503, detail="Payment provider unavailable") from exc
     return PlainTextResponse("OK")
 
 

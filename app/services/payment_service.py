@@ -1,10 +1,12 @@
-"""Оплата заявок через интернет-эквайринг Т-Банка (СБП + платёжная форма банка).
+"""Оплата заявок через ЮKassa (платёжная страница ЮKassa: карты, СБП, SberPay, ЮMoney).
 
 Жизненный цикл:
-  заявка «Ожидает оплаты» -> Init + GetQr (QR СБП) -> клиент платит ->
-  уведомление CONFIRMED (или опрос GetState) -> заявка «Ждёт подтверждения» -> уведомления админам.
-  Не оплачено за PAYMENT_TTL_MINUTES -> платёж отменяется в банке, заявка «Не оплачена».
-  Отклонение / отзыв оплаченной заявки до активации -> полный возврат (Cancel).
+  заявка «Ожидает оплаты» -> POST /payments (confirmation=redirect) -> клиент платит на странице ЮKassa ->
+  уведомление payment.succeeded (или опрос GET /payments/{id}) -> заявка «Ждёт подтверждения» -> уведомления админам.
+  Не оплачено за PAYMENT_TTL_MINUTES -> заявка «Не оплачена», платёж помечается отменённым у нас
+  (платёж в статусе pending ЮKassa отменить через API не даёт; если клиент всё же заплатит позже,
+  заявка восстановится или деньги вернутся автоматически).
+  Отклонение / отзыв оплаченной заявки до активации -> полный возврат (POST /refunds).
 """
 
 import logging
@@ -21,23 +23,23 @@ from app.models.entities import Application, Payment, User
 from app.repositories.application_repository import ApplicationRepository
 from app.repositories.user_repository import UserRepository
 from app.services.notify import NotificationService
-from app.services.tbank_client import TBankClient, TBankError
+from app.services.yookassa_client import YooKassaClient, YooKassaError, money, to_kopecks
 
 logger = logging.getLogger(__name__)
 
-PENDING_STATUSES = {
-    "CREATING", "NEW", "FORM_SHOWED", "AUTHORIZING", "3DS_CHECKING", "3DS_CHECKED", "AUTHORIZED", "CONFIRMING",
-}
-PAID_STATUS = "CONFIRMED"
-REFUND_STATUSES = {"REFUNDING", "ASYNC_REFUNDING", "PARTIAL_REFUNDED", "REFUNDED", "REVERSING", "REVERSED"}
-FAILED_STATUSES = {"REJECTED", "AUTH_FAIL", "DEADLINE_EXPIRED", "CANCELED", "ERROR"}
+PROVIDER = "yookassa"
+# Статусы платежа ЮKassa: pending, waiting_for_capture, succeeded, canceled.
+# Свои: creating (ещё не создан в ЮKassa), error, refund_pending, refunded.
+PENDING_STATUSES = {"creating", "pending", "waiting_for_capture"}
+PAID_STATUS = "succeeded"
+REFUND_STATUSES = {"refund_pending", "refunded"}
 
 
 class PaymentService:
-    def __init__(self, db: Session, settings: Settings | None = None, client: TBankClient | None = None) -> None:
+    def __init__(self, db: Session, settings: Settings | None = None, client: YooKassaClient | None = None) -> None:
         self.db = db
         self.settings = settings or get_settings()
-        self.client = client or TBankClient(self.settings)
+        self.client = client or YooKassaClient(self.settings)
         self.apps = ApplicationRepository(db)
         self.users = UserRepository(db)
         self.notifier = NotificationService(db)
@@ -79,47 +81,54 @@ class PaymentService:
     def _url(self, path: str) -> str:
         return f"{self.settings.app_base_url.rstrip('/')}/{path.lstrip('/')}"
 
-    def _init_params(self, app: Application, user: User, payment: Payment) -> dict[str, Any]:
-        description = f"Практика Онлайн: заявка №{app.id}, тариф «{app.tariff}», {app.months} нед."
-        due = now_utc() + timedelta(minutes=max(self.settings.payment_ttl_minutes, 10))
-        params: dict[str, Any] = {
-            "Amount": payment.amount,
-            "OrderId": payment.order_id,
-            "Description": description[:140],
-            "PayType": "O",
-            "Language": "ru",
-            "NotificationURL": self._url("/api/payments/tbank/notify"),
-            "SuccessURL": self._url(f"/cabinet.html?payment=success&app={app.id}"),
-            "FailURL": self._url(f"/cabinet.html?payment=fail&app={app.id}"),
-            "RedirectDueDate": due.replace(microsecond=0).isoformat(),
+    def _receipt(self, app: Application, email: str, amount: int) -> dict[str, Any] | None:
+        """Чек 54-ФЗ (Чеки от ЮKassa или своя касса, подключённая к ЮKassa)."""
+        if not self.settings.yookassa_receipt_enabled:
+            return None
+        receipt: dict[str, Any] = {
+            "customer": {"email": email},
+            "items": [
+                {
+                    "description": f"Организация практики, тариф «{app.tariff}», {app.months} нед."[:128],
+                    "quantity": "1.00",
+                    "amount": money(amount),
+                    "vat_code": self.settings.yookassa_vat_code,
+                    "payment_mode": "full_prepayment",
+                    "payment_subject": "service",
+                }
+            ],
         }
-        if self.settings.tbank_receipt_enabled:
-            params["Receipt"] = {
-                "Email": user.email,
-                "Taxation": self.settings.tbank_taxation,
-                "Items": [
-                    {
-                        "Name": f"Организация практики, тариф «{app.tariff}», {app.months} нед."[:128],
-                        "Price": payment.amount,
-                        "Quantity": 1,
-                        "Amount": payment.amount,
-                        "Tax": self.settings.tbank_vat,
-                        "PaymentMethod": "full_prepayment",
-                        "PaymentObject": "service",
-                    }
-                ],
-            }
-        return params
+        if self.settings.yookassa_tax_system_code:
+            receipt["tax_system_code"] = self.settings.yookassa_tax_system_code
+        return receipt
+
+    def _create_body(self, app: Application, user: User, payment: Payment) -> dict[str, Any]:
+        description = f"Практика Онлайн: заявка №{app.id}, тариф «{app.tariff}», {app.months} нед."
+        body: dict[str, Any] = {
+            "amount": money(payment.amount),
+            "capture": True,
+            "confirmation": {
+                "type": "redirect",
+                "locale": "ru_RU",
+                "return_url": self._url(f"/cabinet.html?payment=return&app={app.id}"),
+            },
+            "description": description[:128],
+            "metadata": {"application_id": str(app.id), "order_id": payment.order_id},
+        }
+        receipt = self._receipt(app, user.email, payment.amount)
+        if receipt:
+            body["receipt"] = receipt
+        return body
 
     def start(self, app: Application, user: User) -> Payment:
-        """Создаёт платёж в Т-Банке. Ошибку банка сохраняет в платеже и пробрасывает TBankError."""
+        """Создаёт платёж в ЮKassa. Ошибку сохраняет в платеже и пробрасывает YooKassaError."""
         payment = Payment(
             application_id=app.id,
             user_id=user.id,
-            provider="tbank",
+            provider=PROVIDER,
             order_id=f"tmp-{app.id}-{now_utc().timestamp()}",
             amount=int(app.total_price or 0) * 100,
-            status="CREATING",
+            status="creating",
         )
         self.db.add(payment)
         self.db.flush()
@@ -127,31 +136,28 @@ class PaymentService:
         self.db.commit()
 
         try:
-            data = self.client.init(**self._init_params(app, user, payment))
-        except TBankError as exc:
-            payment.status = "ERROR"
+            # order_id уникален для каждой попытки — им же защищаемся от двойного создания при повторе запроса.
+            data = self.client.create_payment(self._create_body(app, user, payment), idempotence_key=payment.order_id)
+        except YooKassaError as exc:
+            payment.status = "error"
             payment.error = str(exc)[:1000]
             self.db.commit()
             raise
-        payment.provider_payment_id = str(data.get("PaymentId") or "")
-        payment.payment_url = data.get("PaymentURL")
-        payment.status = str(data.get("Status") or "NEW")
+        payment.provider_payment_id = str(data.get("id") or "")
+        payment.payment_url = (data.get("confirmation") or {}).get("confirmation_url")
+        payment.status = str(data.get("status") or "pending")
         self.db.commit()
-
-        # QR СБП. Если СБП на терминале не подключён — остаётся платёжная форма банка (PaymentURL).
-        try:
-            payment.sbp_payload = self.client.get_qr(payment.provider_payment_id, "PAYLOAD")
-            payment.sbp_qr_svg = self.client.get_qr(payment.provider_payment_id, "IMAGE")
-        except TBankError as exc:
-            payment.error = f"GetQr: {exc}"[:1000]
-            logger.warning("GetQr не удался для платежа %s: %s", payment.id, exc)
-        self.db.commit()
+        if not payment.payment_url:
+            payment.status = "error"
+            payment.error = "ЮKassa не вернула ссылку на оплату"
+            self.db.commit()
+            raise YooKassaError("Не удалось получить ссылку на оплату, попробуйте ещё раз")
         return payment
 
     def ensure_for_app(self, app: Application, user: User) -> Payment:
         """Возвращает действующий неоплаченный платёж заявки или создаёт новый."""
         latest = self.latest_for_app(app.id)
-        if latest and latest.status in PENDING_STATUSES and latest.provider_payment_id:
+        if latest and latest.status in PENDING_STATUSES and latest.provider_payment_id and latest.payment_url:
             self.sync(latest)
             self.db.refresh(latest)
             if latest.status in PENDING_STATUSES or latest.paid_at:
@@ -163,33 +169,81 @@ class PaymentService:
     # ---------- статусы ----------
 
     def sync(self, payment: Payment) -> None:
-        """Опрос GetState — на случай, если уведомление от банка задержалось или не дошло."""
+        """Опрос GET /payments/{id} — на случай, если уведомление задержалось или не дошло."""
         if not payment.provider_payment_id or payment.status not in PENDING_STATUSES:
             return
         try:
-            status = self.client.get_state(payment.provider_payment_id)
-        except TBankError:
+            data = self.client.get_payment(payment.provider_payment_id)
+        except YooKassaError:
             return
+        self._apply_remote(payment, data)
+
+    def _apply_remote(self, payment: Payment, data: dict[str, Any]) -> None:
+        """Применяет состояние платежа, полученное напрямую из API ЮKassa."""
+        if str(data.get("id") or "") != payment.provider_payment_id:
+            return
+        status = str(data.get("status") or "")
+        if status == PAID_STATUS and (not data.get("paid") or to_kopecks(data.get("amount")) != payment.amount):
+            logger.error("Платёж %s: сумма %s от ЮKassa не совпадает с ожидаемой", payment.id, data.get("amount"))
+            return
+        if status == "canceled":
+            reason = (data.get("cancellation_details") or {}).get("reason")
+            if reason:
+                payment.error = f"Отменён ЮKassa: {reason}"[:1000]
         if status and status != payment.status:
             self.apply_status(payment.id, status)
+        else:
+            self.db.commit()
 
-    def handle_notification(self, payload: dict[str, Any]) -> bool:
-        if not self.client.verify_notification(payload):
-            return False
-        provider_id = str(payload.get("PaymentId") or "")
-        payment = self.db.execute(
-            select(Payment).where(Payment.provider_payment_id == provider_id, Payment.provider == "tbank")
+    def _by_provider_id(self, provider_id: str) -> Payment | None:
+        if not provider_id:
+            return None
+        return self.db.execute(
+            select(Payment).where(Payment.provider_payment_id == provider_id, Payment.provider == PROVIDER)
         ).scalar_one_or_none()
-        if not payment:
-            logger.warning("Уведомление Т-Банка о неизвестном платеже %s (OrderId=%s)", provider_id, payload.get("OrderId"))
-            return True
-        status = str(payload.get("Status") or "")
-        if status == PAID_STATUS and int(payload.get("Amount") or 0) != payment.amount:
-            logger.error("Сумма в уведомлении %s не совпадает с платежом %s", payload.get("Amount"), payment.id)
-            return True
-        if status:
-            self.apply_status(payment.id, status)
-        return True
+
+    def handle_notification(self, payload: dict[str, Any]) -> None:
+        """Webhook ЮKassa. Тело не подписано, поэтому состояние всегда перечитываем через API.
+
+        Ошибку API пробрасывает (YooKassaError) — тогда отвечаем не 200, и ЮKassa повторит уведомление.
+        """
+        event = str(payload.get("event") or "")
+        obj = payload.get("object") if isinstance(payload.get("object"), dict) else {}
+        object_id = str(obj.get("id") or "")
+        if not object_id:
+            return
+        if event.startswith("payment."):
+            payment = self._by_provider_id(object_id)
+            if not payment:
+                logger.warning("Уведомление ЮKassa о неизвестном платеже %s", object_id)
+                return
+            self._apply_remote(payment, self.client.get_payment(object_id))
+        elif event.startswith("refund."):
+            refund = self.client.get_refund(object_id)
+            payment = self._by_provider_id(str(refund.get("payment_id") or ""))
+            if payment and payment.refund_id == object_id:
+                self._apply_refund(payment, refund)
+
+    def _apply_refund(self, payment: Payment, refund: dict[str, Any]) -> None:
+        status = str(refund.get("status") or "")
+        if status == "canceled":
+            # Возврат не прошёл: платёж снова считается оплаченным, админам — сигнал вернуть вручную.
+            reason = (refund.get("cancellation_details") or {}).get("reason") or "unknown"
+            payment.status = PAID_STATUS
+            payment.refund_id = None
+            payment.error = f"Возврат отклонён ЮKassa: {reason}"[:1000]
+            self.db.commit()
+            app = self.apps.by_id(payment.application_id)
+            if app:
+                self.notifier.admin_payment_alert(
+                    app,
+                    f"Возврат {payment.amount // 100} ₽ по заявке №{app.id} отклонён ЮKassa ({reason}). "
+                    "Оформите возврат вручную в личном кабинете ЮKassa.",
+                )
+            return
+        else:
+            self._apply_refund_status_only(payment, status)
+        self.db.commit()
 
     def apply_status(self, payment_id: int, status: str) -> None:
         payment = self.db.get(Payment, payment_id)
@@ -221,14 +275,8 @@ class PaymentService:
                 events.append("paid")
             elif app.status in (AppStatus.UNPAID.value, AppStatus.REJECTED.value):
                 events.append("orphan")
-        elif status in REFUND_STATUSES:
-            payment.status = status
-            if status in {"REFUNDED", "REVERSED"} and not payment.refunded_at:
-                payment.refunded_at = now_utc()
-        elif status in FAILED_STATUSES or status in PENDING_STATUSES:
-            if not payment.paid_at:
-                payment.status = status
-        else:
+        elif not payment.paid_at:
+            # pending / waiting_for_capture / canceled. Оплаченный платёж назад не откатываем.
             payment.status = status[:32]
         self.db.commit()
 
@@ -259,35 +307,59 @@ class PaymentService:
     def _refund_orphan(self, app: Application, payment: Payment) -> None:
         """Деньги пришли по заявке, которая уже закрыта, — возвращаем и сообщаем админам."""
         try:
-            status = self.client.cancel(payment.provider_payment_id or "")
-            payment.status = status or payment.status
+            self._refund(app, payment)
             self.db.commit()
             text = f"Оплата {payment.amount // 100} ₽ пришла по закрытой заявке №{app.id} — автоматически оформлен возврат."
-        except TBankError as exc:
+        except YooKassaError as exc:
+            self.db.rollback()
             text = (
                 f"Оплата {payment.amount // 100} ₽ пришла по закрытой заявке №{app.id}, "
-                f"автоматический возврат не удался ({exc}). Оформите возврат в личном кабинете Т-Банка."
+                f"автоматический возврат не удался ({exc}). Оформите возврат в личном кабинете ЮKassa."
             )
         self.notifier.admin_payment_alert(app, text)
+
+    def _refund(self, app: Application, payment: Payment) -> None:
+        if not payment.provider_payment_id:
+            raise YooKassaError("Платёж не найден в ЮKassa")
+        body: dict[str, Any] = {"payment_id": payment.provider_payment_id, "amount": money(payment.amount)}
+        user = self.users.by_id(payment.user_id)
+        receipt = self._receipt(app, user.email if user else "", payment.amount)
+        if receipt and user:
+            body["receipt"] = receipt
+        data = self.client.create_refund(body, idempotence_key=f"refund-{payment.order_id}")
+        if str(data.get("status") or "") == "canceled":
+            reason = (data.get("cancellation_details") or {}).get("reason") or "unknown"
+            raise YooKassaError(f"возврат отклонён ({reason})")
+        payment.refund_id = str(data.get("id") or "") or None
+        self._apply_refund_status_only(payment, str(data.get("status") or ""))
+
+    @staticmethod
+    def _apply_refund_status_only(payment: Payment, status: str) -> None:
+        if status == "succeeded":
+            payment.status = "refunded"
+            payment.refunded_at = payment.refunded_at or now_utc()
+        else:
+            payment.status = "refund_pending"
 
     # ---------- возвраты и отмены (вызываются под блокировкой заявки) ----------
 
     def refund_locked(self, app: Application) -> bool:
         """Полный возврат оплаченного платежа заявки. True — возврат оформлен, False — оплаты не было.
 
-        Вызывать после lock заявки и ДО commit смены статуса: при ошибке банка бросает TBankError.
+        Вызывать после lock заявки и ДО commit смены статуса: при ошибке ЮKassa бросает YooKassaError.
         """
         payment = self._paid_payment(app.id)
         if not payment or payment.refunded_at or payment.status in REFUND_STATUSES:
             return False
-        status = self.client.cancel(payment.provider_payment_id or "")
-        payment.status = status or "REFUNDING"
-        if payment.status in {"REFUNDED", "REVERSED"}:
-            payment.refunded_at = now_utc()
+        self._refund(app, payment)
         return True
 
     def cancel_pending_locked(self, app: Application) -> None:
-        """Отменяет в банке неоплаченные платежи заявки, чтобы по ним нельзя было заплатить."""
+        """Закрывает у нас неоплаченные платежи заявки.
+
+        Платёж в статусе pending ЮKassa отменить не позволяет: ссылка истечёт сама. Если клиент всё же
+        заплатит, придёт payment.succeeded и сработает apply_status (восстановление заявки или возврат).
+        """
         rows = self.db.execute(
             select(Payment)
             .where(Payment.application_id == app.id, Payment.paid_at.is_(None), Payment.status.in_(PENDING_STATUSES))
@@ -295,13 +367,7 @@ class PaymentService:
             .execution_options(populate_existing=True)
         ).scalars().all()
         for payment in rows:
-            if not payment.provider_payment_id:
-                payment.status = "CANCELED"
-                continue
-            try:
-                payment.status = self.client.cancel(payment.provider_payment_id) or "CANCELED"
-            except TBankError as exc:
-                logger.warning("Не удалось отменить платёж %s: %s", payment.id, exc)
+            payment.status = "canceled"
 
     # ---------- фоновая задача ----------
 

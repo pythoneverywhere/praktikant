@@ -7,138 +7,100 @@
   <script src="theme.js?v=20261110"></script>
   <title>Вход — Практика Онлайн</title>
   <link rel="icon" type="image/png" href="./immages/Логотип.png">
+  <link rel="preload" href="./fonts/inter-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="site.css?v=20261206b">
   <style>
-    :root {
-      --radius: 20px;
-      --radius-sm: 14px;
+    /* Вход — DESIGN.md 1.9. Общие компоненты: site.css. */
+    .label-line { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+    .label-line label { margin-bottom: 0; }
+    .text-link {
+      padding: 0; border: 0; background: none; cursor: pointer; border-radius: 4px;
+      font: inherit; font-size: 14px; line-height: 16px; font-weight: 500; letter-spacing: 0.2px; color: var(--accent);
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: "Inter", "Segoe UI", Roboto, Arial, sans-serif;
-      color: var(--text);
-      background:
-        var(--bg);
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 24px;
-    }
-    .auth-card {
-      width: 100%; max-width: 500px; background: var(--card); border: 1px solid var(--line);
-      border-radius: var(--radius); box-shadow: none; padding: 34px;
-    }
-    .auth-logo { display: block; width: 180px; margin: 0 auto 22px; }
-    h1 { font-size: 1.5rem; text-align: center; margin-bottom: 6px; }
-    .sub { text-align: center; color: var(--muted); margin-bottom: 22px; font-size: 0.95rem; }
-    .field { margin-bottom: 14px; }
-    .field label { display: block; font-weight: 600; margin-bottom: 6px; font-size: 0.92rem; color: var(--muted); }
-    .field input {
-      width: 100%; padding: 11px 13px; border-radius: var(--radius-sm); border: 1px solid var(--line-strong);
-      background: var(--surface-2); color: var(--text); font-size: 0.97rem; outline: none; transition: border-color 0.2s;
-    }
-    .field input:focus { border-color: var(--brand); }
-    .stepup-box {
-      margin-top: 10px;
-      padding-top: 10px;
-      border-top: 1px solid var(--line);
-      display: none;
-    }
-    .stepup-box.active { display: block; }
-    .verify-box {
-      margin-top: 10px;
-      padding-top: 10px;
-      border-top: 1px solid var(--line);
-      display: none;
-    }
-    .verify-box.active { display: block; }
-    .btn {
-      display: inline-flex; align-items: center; justify-content: center; width: 100%; padding: 12px; border: none;
-      border-radius: var(--radius-sm); font-size: 0.97rem; font-weight: 700; cursor: pointer;
-      transition: transform 0.15s, box-shadow 0.15s; color: #1a1307;
-      background: var(--brand); box-shadow: none;
-      margin-top: 4px;
-    }
-    .btn:hover { transform: none; }
-    .btn-small {
-      width: auto; padding: 11px 12px; white-space: nowrap; font-size: 0.88rem;
-      background: var(--brand-soft); color: var(--accent); border: 1px solid var(--line-strong); box-shadow: none;
-      margin-top: 0; align-self: end;
-    }
-    .btn-link {
-      margin-top: 10px; background: transparent; color: var(--accent);
-      border: 1px solid var(--line-strong); box-shadow: none;
-    }
-    .hint { color: var(--muted); font-size: 0.86rem; margin-top: -4px; margin-bottom: 10px; }
-    .error {
-      background: var(--err-soft); border: 1px solid var(--err); color: var(--err-text);
-      border-radius: 10px; padding: 10px 14px; font-size: 0.92rem; margin-bottom: 14px; display: none;
-    }
-    .ok {
-      background: var(--ok-soft); border: 1px solid var(--ok); color: var(--ok-text);
-      border-radius: 10px; padding: 10px 14px; font-size: 0.9rem; margin-bottom: 14px; display: none;
-    }
-    .links { text-align: center; margin-top: 16px; font-size: 0.92rem; color: var(--muted); }
-    .links a { color: var(--accent); text-decoration: none; font-weight: 600; }
-    .links a:hover { text-decoration: underline; }
-    .back {
-      position: absolute; top: 20px; left: 20px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: 0.92rem;
-      border: 1px solid var(--line); padding: 8px 14px; border-radius: 10px; background: var(--surface-2); transition: 0.2s;
-    }
-    .back:hover { border-color: var(--brand); color: var(--text); }
+    .text-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .text-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   </style>
   <link rel="stylesheet" href="theme.css?v=20261110">
   <link rel="stylesheet" href="motion.css?v=20261110">
   <script src="motion.js?v=20261110" defer></script>
 </head>
-<body>
-  <a class="back" href="index.html">← На главную</a>
+<body class="page">
+  <header>
+    <nav class="navbar navbar--simple" aria-label="Навигация">
+      <a class="brand" href="index.html" aria-label="Практикант Ру — на главную">
+        <img class="brand-mark" src="./immages/Логотип.png" alt="" width="31" height="24">
+        <img class="brand-full" src="./immages/Название.png" alt="Практикант Ру" width="138" height="32">
+      </a>
+      <div class="nav-links">
+        <a class="nav-link" href="index.html#about">О нас</a>
+        <a class="nav-link" href="index.html#how">Как это работает</a>
+        <a class="nav-link" href="index.html#pricing">Тарифы</a>
+        <a class="nav-link" href="index.html#faq">Вопросы</a>
+      </div>
+      <div class="nav-actions">
+        <a class="nav-link" href="index.html">На главную</a>
+        <button class="theme-toggle" type="button" aria-label="Сменить тему"></button>
+      </div>
+    </nav>
+  </header>
 
-  <div class="auth-card">
-    <img class="auth-logo" src="./immages/Название.png" alt="Практикант Ру">
-    <h1>Вход в аккаунт</h1>
-    <p class="sub">Вход по email или телефону + пароль</p>
-    <div class="error" id="error"></div>
-    <div class="ok" id="ok"></div>
+  <main class="page-main page-main--center">
+    <div class="card-panel auth-card">
+      <div class="page-head page-head--center">
+        <span class="eyebrow">Личный кабинет</span>
+        <h1 class="page-title">Вход в аккаунт</h1>
+        <p class="page-sub">Вход по email или телефону и паролю</p>
+      </div>
+      <div class="alert alert--err" id="error" role="alert"></div>
+      <div class="alert alert--ok" id="ok" role="status"></div>
 
-    <form id="loginForm">
-      <div class="field">
-        <label for="identifier">Email или телефон</label>
-        <input type="text" id="identifier" placeholder="you@example.com или +7..." required>
+      <form id="loginForm">
+        <div class="field">
+          <label for="identifier">Email или телефон</label>
+          <input type="text" id="identifier" placeholder="you@example.com или +7..." autocomplete="username" required>
+        </div>
+        <div class="field">
+          <div class="label-line">
+            <label for="password">Пароль</label>
+            <button class="text-link" type="button" id="toggleReset">Забыли пароль?</button>
+          </div>
+          <input type="password" id="password" placeholder="Ваш пароль" autocomplete="current-password" required>
+        </div>
+        <button class="btn btn--gold btn--lg btn--block" type="submit">Войти</button>
+      </form>
+      <div id="stepUpBox" class="step-box">
+        <h3>Дополнительное подтверждение</h3>
+        <div class="field" id="emailCodeField" style="display:none;">
+          <label for="stepUpEmailCode">Код из email</label>
+          <input type="text" id="stepUpEmailCode" placeholder="6 цифр" inputmode="numeric" autocomplete="one-time-code">
+        </div>
+        <button class="btn btn--gold btn--lg btn--block" type="button" id="verifyStepUpBtn">Подтвердить вход</button>
       </div>
-      <div class="field">
-        <label for="password">Пароль</label>
-        <input type="password" id="password" placeholder="Ваш пароль" required>
+      <div id="verifyEmailBox" class="step-box">
+        <h3>Подтверждение email</h3>
+        <div class="field">
+          <label for="verifyEmailCode">Код подтверждения</label>
+          <input type="text" id="verifyEmailCode" placeholder="6 цифр" inputmode="numeric" autocomplete="one-time-code">
+        </div>
+        <p class="hint">Если письмо не пришло, нажмите «Отправить код повторно».</p>
+        <div class="btn-group">
+          <button class="btn btn--dark btn--lg" type="button" id="resendVerifyBtn">Отправить код повторно</button>
+          <button class="btn btn--gold btn--lg" type="button" id="confirmVerifyBtn">Подтвердить email</button>
+        </div>
       </div>
-      <button class="btn" type="submit">Войти</button>
-      <button class="btn btn-link" type="button" id="toggleReset">Забыли пароль?</button>
-    </form>
-    <div id="stepUpBox" class="stepup-box">
-      <h3 style="margin-bottom:10px; font-size:1rem;">Дополнительное подтверждение</h3>
-      <div class="field" id="emailCodeField" style="display:none;">
-        <label for="stepUpEmailCode">Код из email</label>
-        <input type="text" id="stepUpEmailCode" placeholder="6 цифр">
-      </div>
-      <button class="btn" type="button" id="verifyStepUpBtn">Подтвердить вход</button>
+
+      <p class="form-foot">Нет аккаунта? <a class="link-gold" href="register.html">Зарегистрироваться</a></p>
     </div>
-    <div id="verifyEmailBox" class="verify-box">
-      <h3 style="margin-bottom:10px; font-size:1rem;">Подтверждение email</h3>
-      <div class="field">
-        <label for="verifyEmailCode">Код подтверждения</label>
-        <input type="text" id="verifyEmailCode" placeholder="6 цифр">
-      </div>
-      <div class="hint">Если письмо не пришло, нажмите "Отправить код повторно".</div>
-      <div class="btn-group" style="display:flex;gap:10px;flex-wrap:wrap;">
-        <button class="btn btn-small" type="button" id="resendVerifyBtn">Отправить код повторно</button>
-        <button class="btn" type="button" id="confirmVerifyBtn">Подтвердить email</button>
-      </div>
+  </main>
+
+  <footer class="footer-mini">
+    <div class="footer-legal">
+      <p>© 2026 Практика Онлайн · <a href="privacy-policy.html#offer">Публичная оферта</a> · <a href="privacy-policy.html#policy">Политика обработки персональных данных</a> · <a href="mailto:info@online-praktikant.ru">info@online-praktikant.ru</a></p>
+      <p>ИП Маслов Анатолий Фёдорович · ИНН 660406410563 · ОГРНИП 326965800300719</p>
     </div>
+  </footer>
 
-    <p class="links">Нет аккаунта? <a href="register.html">Зарегистрироваться</a></p>
-  </div>
-
-  <script src="auth.js"></script>
+  <script src="auth.js?v=20261206b"></script>
   <script>
     const errorEl = document.getElementById('error');
     const okEl = document.getElementById('ok');
@@ -164,10 +126,13 @@
       e.preventDefault();
       const identifier = document.getElementById('identifier').value.trim();
       const password = document.getElementById('password').value;
-      const result = await Auth.login(identifier, password);
+      const result = await withBusy(e.submitter || e.target.querySelector('[type=submit]'),
+        ['Входим…', 'Отправляем код на почту…', 'Почти готово…'],
+        () => Auth.login(identifier, password));
+      if (!result) return;
       if (!result.ok) {
         if (result.emailVerificationRequired) {
-          document.getElementById('verifyEmailBox').classList.add('active');
+          revealStep(document.getElementById('verifyEmailBox'), document.getElementById('verifyEmailCode'));
           showError(result.error || 'Подтвердите email для входа.');
           return;
         }
@@ -176,21 +141,22 @@
       }
       if (result.stepUpRequired) {
         stepUpToken = result.stepUpToken;
-        document.getElementById('stepUpBox').classList.add('active');
         document.getElementById('emailCodeField').style.display = result.requiresEmailCode ? 'block' : 'none';
+        revealStep(document.getElementById('stepUpBox'), result.requiresEmailCode ? document.getElementById('stepUpEmailCode') : null);
         showOk('Нужно дополнительное подтверждение входа.');
         return;
       }
       location.href = 'cabinet.html';
     });
 
-    document.getElementById('resendVerifyBtn').addEventListener('click', async () => {
+    document.getElementById('resendVerifyBtn').addEventListener('click', async (e) => {
       const identifier = document.getElementById('identifier').value.trim();
       if (!identifier) {
         showError('Введите email или телефон выше.');
         return;
       }
-      const result = await Auth.requestEmailVerification('', identifier);
+      const result = await withBusy(e.currentTarget, 'Отправляем…', () => Auth.requestEmailVerification('', identifier));
+      if (!result) return;
       if (!result.ok) {
         showError(result.error);
         return;
@@ -198,7 +164,7 @@
       showOk(result.message || 'Письмо отправлено');
     });
 
-    document.getElementById('confirmVerifyBtn').addEventListener('click', async () => {
+    document.getElementById('confirmVerifyBtn').addEventListener('click', async (e) => {
       const identifier = document.getElementById('identifier').value.trim();
       const code = document.getElementById('verifyEmailCode').value.trim();
       if (!identifier || !code) {
@@ -208,7 +174,9 @@
       const payload = identifier.includes('@')
         ? { email: identifier, code }
         : { identifier, code };
-      const result = await Auth.confirmEmailVerification(payload);
+      const btn = e.currentTarget;
+      const result = await withBusy(btn, 'Проверяем…', () => Auth.confirmEmailVerification(payload));
+      if (!result) return;
       if (!result.ok) {
         showError(result.error);
         return;
@@ -216,13 +184,14 @@
       location.href = 'cabinet.html';
     });
 
-    document.getElementById('verifyStepUpBtn').addEventListener('click', async () => {
+    document.getElementById('verifyStepUpBtn').addEventListener('click', async (e) => {
       if (!stepUpToken) {
         showError('Сначала введите логин и пароль.');
         return;
       }
       const emailCode = document.getElementById('stepUpEmailCode').value.trim();
-      const result = await Auth.verifyLoginStepUp(stepUpToken, emailCode);
+      const result = await withBusy(e.currentTarget, 'Проверяем…', () => Auth.verifyLoginStepUp(stepUpToken, emailCode));
+      if (!result) return;
       if (!result.ok) {
         showError(result.error);
         return;
@@ -230,13 +199,14 @@
       location.href = 'cabinet.html';
     });
 
-    document.getElementById('toggleReset').addEventListener('click', async () => {
+    document.getElementById('toggleReset').addEventListener('click', async (e) => {
       const identifier = document.getElementById('identifier').value.trim();
       if (!identifier) {
         showError('Введите email или телефон в поле входа.');
         return;
       }
-      const result = await Auth.requestPasswordReset(identifier);
+      const result = await withBusy(e.currentTarget, 'Отправляем письмо…', () => Auth.requestPasswordReset(identifier));
+      if (!result) return;
       if (!result.ok) {
         showError(result.error);
         return;

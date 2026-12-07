@@ -127,14 +127,13 @@ class Payment(Base, TimestampMixin):
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     application_id: Mapped[int] = mapped_column(ForeignKey("applications.id"), nullable=False)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
-    provider: Mapped[str] = mapped_column(String(32), nullable=False, default="tbank")
+    provider: Mapped[str] = mapped_column(String(32), nullable=False, default="yookassa")
     order_id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
     provider_payment_id: Mapped[str | None] = mapped_column(String(64))
     amount: Mapped[int] = mapped_column(Integer, nullable=False)  # в копейках
-    status: Mapped[str] = mapped_column(String(32), nullable=False, default="CREATING")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="creating")
     payment_url: Mapped[str | None] = mapped_column(Text)
-    sbp_payload: Mapped[str | None] = mapped_column(Text)
-    sbp_qr_svg: Mapped[str | None] = mapped_column(Text)
+    refund_id: Mapped[str | None] = mapped_column(String(64))
     error: Mapped[str | None] = mapped_column(Text)
     paid_at: Mapped[datetime | None]
     refunded_at: Mapped[datetime | None]

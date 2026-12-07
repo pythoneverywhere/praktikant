@@ -7,6 +7,7 @@ from app.core.config import get_settings
 from app.models.entities import Application, User
 from app.repositories.notification_repository import NotificationRepository
 from app.services.email_service import EmailProviderFactory
+from app.services.email_templates import EmailContent, render_email
 
 logger = logging.getLogger(__name__)
 
@@ -17,14 +18,15 @@ SIGNATURE = (
 )
 
 
-def _send_email_async(to: str | None, subject: str, text: str) -> None:
+def _send_email_async(to: str | None, subject: str, text: str, content: EmailContent | None = None) -> None:
     """Отправка письма в фоне: уведомление не должно тормозить или ломать основной запрос."""
     if not to:
         return
+    html = render_email(content) if content else None
 
     def _send() -> None:
         try:
-            EmailProviderFactory.create(get_settings()).send(to=to, subject=subject, text=text)
+            EmailProviderFactory.create(get_settings()).send(to=to, subject=subject, text=text, html=html)
         except Exception:  # noqa: BLE001
             logger.exception("Не удалось отправить email-уведомление на %s", to)
 
@@ -41,19 +43,23 @@ class EmailNotifier:
             self.notify_address(user.email, text)
 
     def notify_address(self, to: str | None, text: str) -> None:
-        _send_email_async(to, self.SUBJECT, text + SIGNATURE)
+        _send_email_async(to, self.SUBJECT, text + SIGNATURE, EmailContent(title="Уведомление", paragraphs=[text]))
 
 
 def _fmt_date(value) -> str:
     return value.strftime("%d.%m.%Y") if value else "—"
 
 
+def _app_pairs(app: Application) -> list[tuple[str, str]]:
+    return [
+        ("Тариф", str(app.tariff)),
+        ("Период", f"{_fmt_date(app.activated_at)} — {_fmt_date(app.ends_at)} ({app.months} нед.)"),
+        ("Стоимость", f"{int(app.total_price or 0)} ₽"),
+    ]
+
+
 def _app_summary(app: Application) -> str:
-    return (
-        f"Тариф: {app.tariff}\n"
-        f"Период: {_fmt_date(app.activated_at)} — {_fmt_date(app.ends_at)} ({app.months} нед.)\n"
-        f"Стоимость: {int(app.total_price or 0)} ₽"
-    )
+    return "\n".join(f"{key}: {value}" for key, value in _app_pairs(app))
 
 
 class NotificationService:
@@ -95,11 +101,21 @@ class NotificationService:
         paid = f"Оплата {paid_amount} ₽ получена, спасибо!\n" if paid_amount else ""
         body = f"{paid}Мы получили вашу заявку и скоро свяжемся с вами.\nСтатус: {app.status}\n{_app_summary(app)}"
         self._push([user], "application_created", title, body, "cabinet.html")
+        paragraphs = ([f"Оплата {paid_amount} ₽ получена, спасибо!"] if paid_amount else []) + [
+            "Мы получили вашу заявку и скоро свяжемся с вами. Следить за статусом можно в личном кабинете."
+        ]
         _send_email_async(
             user.email,
             f"{title} — Практика Онлайн",
             f"Здравствуйте, {user.name}!\n\n{body}\n\n"
             f"Следить за статусом можно в личном кабинете: {self._url('cabinet.html')}" + SIGNATURE,
+            EmailContent(
+                title=title,
+                greeting=f"Здравствуйте, {user.name}!",
+                paragraphs=paragraphs,
+                details=[("Статус", str(app.status)), *_app_pairs(app)],
+                button=("Открыть личный кабинет", self._url("cabinet.html")),
+            ),
         )
 
     def application_status_changed(self, user: User | None, app: Application, old_status: str | None, note: str = "") -> None:
@@ -117,6 +133,13 @@ class NotificationService:
             f"{title} — Практика Онлайн",
             f"Здравствуйте, {user.name}!\n\n{body}\n\n"
             f"Подробности в личном кабинете: {self._url('cabinet.html')}" + SIGNATURE,
+            EmailContent(
+                title=f"Заявка №{app.id}: новый статус",
+                greeting=f"Здравствуйте, {user.name}!",
+                paragraphs=["Статус вашей заявки изменён.", *([note] if note else [])],
+                details=[("Было", old_status or "—"), ("Стало", str(app.status)), *_app_pairs(app)],
+                button=("Открыть личный кабинет", self._url("cabinet.html")),
+            ),
         )
 
     # ---------- администраторам ----------
@@ -138,14 +161,17 @@ class NotificationService:
         if app.promo_code:
             details.append(f"Промокод: {app.promo_code}")
         if paid_amount:
-            details.append(f"Оплачено онлайн (Т-Банк): {paid_amount} ₽")
+            details.append(f"Оплачено онлайн (ЮKassa): {paid_amount} ₽")
         body = "\n".join(details)
         self._push(admins, "admin_new_application", title, body, "admin.html")
+        pairs = [tuple(line.split(": ", 1)) if ": " in line else ("", line) for line in "\n".join(details).split("\n")]
+        content = EmailContent(title=title, details=pairs, button=("Открыть админ-панель", self._url("admin.html")))
         for email in emails:
             _send_email_async(
                 email,
                 f"{title} — Практика Онлайн",
                 f"{body}\n\nОткрыть админ-панель: {self._url('admin.html')}",
+                content,
             )
 
     def admin_application_cancelled(self, user: User | None, app: Application) -> None:
@@ -154,12 +180,19 @@ class NotificationService:
         title = f"Заявка №{app.id} отозвана клиентом"
         body = f"Клиент {client} отозвал заявку.\n{_app_summary(app)}"
         self._push(admins, "admin_application_cancelled", title, body, "admin.html")
+        content = EmailContent(
+            title=title,
+            paragraphs=[f"Клиент {client} отозвал заявку."],
+            details=_app_pairs(app),
+            button=("Открыть админ-панель", self._url("admin.html")),
+        )
         for email in emails:
-            _send_email_async(email, f"{title} — Практика Онлайн", f"{body}\n\nАдмин-панель: {self._url('admin.html')}")
+            _send_email_async(email, f"{title} — Практика Онлайн", f"{body}\n\nАдмин-панель: {self._url('admin.html')}", content)
 
     def admin_payment_alert(self, app: Application, text: str) -> None:
         admins, emails = self._admin_recipients()
         title = f"Оплата по заявке №{app.id}: требуется внимание"
         self._push(admins, "admin_payment_alert", title, text, "admin.html")
+        content = EmailContent(title=title, paragraphs=[text], button=("Открыть админ-панель", self._url("admin.html")))
         for email in emails:
-            _send_email_async(email, f"{title} — Практика Онлайн", f"{text}\n\nАдмин-панель: {self._url('admin.html')}")
+            _send_email_async(email, f"{title} — Практика Онлайн", f"{text}\n\nАдмин-панель: {self._url('admin.html')}", content)

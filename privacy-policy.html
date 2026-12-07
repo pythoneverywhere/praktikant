@@ -7,89 +7,96 @@
   <script src="theme.js?v=20261110"></script>
   <title>Документы: Политика обработки ПДн и Публичная оферта — Практика Онлайн</title>
   <link rel="icon" type="image/png" href="./immages/Логотип.png">
+  <link rel="preload" href="./fonts/inter-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="site.css?v=20261206b">
   <style>
-    :root {
-      --radius: 16px;
+    /* Документы — DESIGN.md 1.9. Общие компоненты: site.css. */
+    .docs-layout { display: grid; gap: 32px; }
+    .docs-side { display: grid; gap: 24px; align-content: start; }
+    .docs-side h2 { margin-bottom: 12px; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+    .doc-nav, .download-actions { display: grid; gap: 8px; }
+    .doc-nav { gap: 2px; margin-inline: -12px; }
+    .doc-nav a {
+      display: block; padding: 10px 12px; border-radius: var(--r-btn);
+      font-size: 14px; line-height: 1.4; font-weight: 500; letter-spacing: 0.2px; color: var(--muted); text-decoration: none;
+      transition: color 0.15s ease, background-color 0.15s ease;
     }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: Inter, "Segoe UI", Roboto, Arial, sans-serif;
-      color: var(--text);
-      background:
-        var(--bg);
-      min-height: 100vh;
-      padding: 24px;
-    }
-    .wrap {
-      width: min(100%, 900px);
-      margin: 0 auto;
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: var(--radius);
-      padding: 24px;
-    }
-    h1 { margin: 0 0 12px; }
-    h2 { margin-top: 22px; margin-bottom: 8px; font-size: 1.05rem; color: var(--accent); }
-    p, li { color: var(--muted); line-height: 1.55; }
-    ul { margin: 8px 0 0 18px; }
-    .meta { font-size: 0.9rem; color: var(--muted); margin-bottom: 14px; }
-    a { color: var(--accent); }
-    .doc-nav {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin: 16px 0 8px;
-    }
-    .doc { padding-top: 8px; }
-    .doc + .doc { margin-top: 36px; padding-top: 28px; border-top: 1px solid var(--line); }
-    .doc h1 { font-size: 1.45rem; }
-    .requisites p { margin: 4px 0; color: var(--text); }
-    .back { display: inline-block; margin-bottom: 14px; text-decoration: none; }
-    .download-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin: 16px 0 22px;
-    }
-    .download-btn {
-      display: inline-block;
-      padding: 10px 14px;
-      border-radius: 10px;
-      border: 1px solid var(--line-strong);
-      background: var(--brand-soft);
-      color: var(--text);
-      text-decoration: none;
-      font-weight: 600;
-      transition: background 0.2s ease, border-color 0.2s ease;
-    }
-    .download-btn:hover {
-      background: var(--brand-soft);
-      border-color: var(--line-strong);
+    .doc-nav a:hover { color: var(--text); background: rgba(var(--tint), 0.05); }
+    .download-actions .btn { justify-content: flex-start; white-space: normal; text-align: left; line-height: 1.3; }
+    .docs-meta { font-size: 14px; line-height: 1.6; color: var(--muted); }
+    .doc { scroll-margin-top: 108px; }
+    .doc + .doc { margin-top: 32px; }
+    .doc h1 { max-width: 720px; margin-bottom: 8px; font-size: 32px; line-height: 1.2; font-weight: 500; letter-spacing: -0.025em; text-wrap: balance; }
+    @media (max-width: 719px) { .doc h1 { font-size: 24px; } }
+    .doc .meta { margin-bottom: 8px; font-size: 14px; line-height: 1.6; color: var(--muted); }
+    .doc h2 { max-width: 720px; margin: 40px 0 12px; font-size: 20px; line-height: 1.3; font-weight: 600; letter-spacing: 0.2px; color: var(--text); }
+    .doc p, .doc li { max-width: 720px; font-size: 16px; line-height: 1.6; color: var(--muted); }
+    .doc p + p { margin-top: 12px; }
+    .doc ul { max-width: 720px; margin: 12px 0 12px 20px; display: grid; gap: 8px; }
+    .doc li::marker { color: var(--accent); }
+    .doc strong { color: var(--text); font-weight: 600; }
+    .doc a { color: var(--accent); text-underline-offset: 3px; }
+    .requisites { margin-top: 8px; padding: 20px; border-radius: var(--r-card); background: rgba(var(--tint), 0.02); border: 1px solid rgba(var(--tint), 0.08); }
+    .requisites p { margin: 0; color: var(--text); font-size: 14px; }
+    .requisites p + p { margin-top: 4px; }
+    @media (min-width: 1064px) {
+      .docs-layout { grid-template-columns: 280px minmax(0, 1fr); gap: 48px; align-items: start; }
+      .docs-side { position: sticky; top: 140px; }
     }
   </style>
   <link rel="stylesheet" href="theme.css?v=20261110">
   <link rel="stylesheet" href="motion.css?v=20261110">
   <script src="motion.js?v=20261110" defer></script>
 </head>
-<body>
-  <main class="wrap">
-    <a class="back" href="index.html">← На главную</a>
-    <h1>Документы</h1>
-    <p class="meta">Редакция документов от 28.11.2026 · Место публикации: online-praktikant.ru</p>
-    <nav class="doc-nav" aria-label="Документы">
-      <a class="download-btn" href="#policy">Политика обработки персональных данных</a>
-      <a class="download-btn" href="#offer">Публичная оферта</a>
+<body class="page">
+  <header>
+    <nav class="navbar navbar--simple" aria-label="Навигация">
+      <a class="brand" href="index.html" aria-label="Практикант Ру — на главную">
+        <img class="brand-mark" src="./immages/Логотип.png" alt="" width="31" height="24">
+        <img class="brand-full" src="./immages/Название.png" alt="Практикант Ру" width="138" height="32">
+      </a>
+      <div class="nav-links">
+        <a class="nav-link" href="index.html#about">О нас</a>
+        <a class="nav-link" href="index.html#how">Как это работает</a>
+        <a class="nav-link" href="index.html#pricing">Тарифы</a>
+        <a class="nav-link" href="index.html#faq">Вопросы</a>
+      </div>
+      <div class="nav-actions">
+        <a class="nav-link" href="index.html">На главную</a>
+        <button class="theme-toggle" type="button" aria-label="Сменить тему"></button>
+      </div>
     </nav>
-    <div class="download-actions">
-      <a class="download-btn" href="doc/privacy-policy.doc" download="Политика обработки персональных данных.doc">⬇ Скачать Политику (.doc)</a>
-      <a class="download-btn" href="doc/public-offer.doc" download="Публичная оферта.doc">⬇ Скачать Оферту (.doc)</a>
-      <a class="download-btn" href="doc/privacy-policy-scan.pdf" download="Политика обработки персональных данных (скан).pdf">⬇ Скан Политики с печатью (.pdf)</a>
-      <a class="download-btn" href="doc/public-offer-scan.pdf" download="Публичная оферта (скан).pdf">⬇ Скан Оферты с печатью (.pdf)</a>
+  </header>
+
+  <main class="page-main">
+    <div class="page-head">
+      <span class="eyebrow">Документы</span>
+      <h1 class="page-title">Политика и публичная оферта</h1>
+      <p class="page-sub">Редакция документов от 28.11.2026 · Место публикации: online-praktikant.ru</p>
     </div>
+    <div class="docs-layout">
+      <aside class="docs-side">
+        <nav aria-label="Документы">
+          <h2>Содержание</h2>
+          <div class="doc-nav">
+            <a href="#policy">Политика обработки персональных данных</a>
+            <a href="#offer">Публичная оферта</a>
+          </div>
+        </nav>
+        <div>
+          <h2>Скачать</h2>
+          <div class="download-actions">
+            <a class="btn btn--dark download-btn" href="doc/privacy-policy.doc" download="Политика обработки персональных данных.doc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12m-5-5 5 5 5-5M5 20h14"/></svg>Политика (.doc)</a>
+            <a class="btn btn--dark download-btn" href="doc/public-offer.doc" download="Публичная оферта.doc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12m-5-5 5 5 5-5M5 20h14"/></svg>Оферта (.doc)</a>
+            <a class="btn btn--dark download-btn" href="doc/privacy-policy-scan.pdf" download="Политика обработки персональных данных (скан).pdf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12m-5-5 5 5 5-5M5 20h14"/></svg>Скан Политики с печатью (.pdf)</a>
+            <a class="btn btn--dark download-btn" href="doc/public-offer-scan.pdf" download="Публичная оферта (скан).pdf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12m-5-5 5 5 5-5M5 20h14"/></svg>Скан Оферты с печатью (.pdf)</a>
+          </div>
+        </div>
+      </aside>
+      <div class="docs-body">
 
     <!-- ================= ПОЛИТИКА ================= -->
-    <article class="doc" id="policy">
+    <article class="doc card-panel" id="policy">
       <h1>Политика обработки персональных данных</h1>
       <p class="meta">Редакция от: 28.11.2026<br>Место публикации: online-praktikant.ru</p>
 
@@ -163,7 +170,7 @@
     </article>
 
     <!-- ================= ОФЕРТА ================= -->
-    <article class="doc" id="offer">
+    <article class="doc card-panel" id="offer">
       <h1>Публичная оферта на оказание информационно-консультационных услуг</h1>
       <p class="meta">Редакция от: 28.11.2026<br>Место публикации: online-praktikant.ru</p>
 
@@ -226,6 +233,15 @@
         <p>Контактный номер: <a href="tel:+79935231072">8 (993) 523-10-72</a></p>
       </div>
     </article>
+      </div>
+    </div>
   </main>
+
+  <footer class="footer-mini">
+    <div class="footer-legal">
+      <p>© 2026 Практика Онлайн · <a href="privacy-policy.html#offer">Публичная оферта</a> · <a href="privacy-policy.html#policy">Политика обработки персональных данных</a> · <a href="mailto:info@online-praktikant.ru">info@online-praktikant.ru</a></p>
+      <p>ИП Маслов Анатолий Фёдорович · ИНН 660406410563 · ОГРНИП 326965800300719</p>
+    </div>
+  </footer>
 </body>
 </html>

@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     auto_complete_interval_seconds: int = 60
     run_db_migrations_on_startup: bool = False
     login_stepup_always: bool = False
+    # Аккаунты (email через запятую), которым при входе не нужен код из письма — для проверки сайта
+    # платёжной системой (ЮKassa просит постоянный логин/пароль). На роль admin не действует.
+    login_stepup_exempt_emails: str = ""
     real_send: bool = False
 
     mail_from: str = "no-reply@praktika.local"
@@ -46,20 +49,23 @@ class Settings(BaseSettings):
     unisender_api_key: str = ""
     unisender_base_url: str = "https://goapi.unisender.ru/ru/transactional/api/v1"
 
-    # Интернет-эквайринг Т-Банка. Пустой TBANK_TERMINAL_KEY = оплата отключена (заявка сразу ждёт подтверждения).
-    tbank_terminal_key: str = ""
-    tbank_password: str = ""
-    tbank_api_url: str = "https://securepay.tinkoff.ru/v2"
-    # Чек 54-ФЗ: передавать ли Receipt (нужна подключённая онлайн-касса), СНО и ставка НДС.
-    tbank_receipt_enabled: bool = True
-    tbank_taxation: str = "usn_income"
-    tbank_vat: str = "none"
+    # ЮKassa (магазин ИП). Пустые YOOKASSA_SHOP_ID / YOOKASSA_SECRET_KEY = оплата отключена
+    # (заявка сразу ждёт подтверждения).
+    yookassa_shop_id: str = ""
+    yookassa_secret_key: str = ""
+    yookassa_api_url: str = "https://api.yookassa.ru/v3"
+    # Чек 54-ФЗ: передавать ли receipt (нужны «Чеки от ЮKassa» или своя касса, подключённая к ЮKassa).
+    yookassa_receipt_enabled: bool = True
+    # Ставка НДС: 1 — без НДС, 7 — 5%, 8 — 7%, 4 — 20% (полный список — в документации ЮKassa).
+    yookassa_vat_code: int = 1
+    # СНО: 1 ОСН, 2 УСН доходы, 3 УСН доходы-расходы, 6 патент. 0 = не передавать (если в магазине одна СНО).
+    yookassa_tax_system_code: int = 0
     # Сколько ждём оплату, прежде чем заявка станет «Не оплачена».
     payment_ttl_minutes: int = 60
 
     @property
     def payments_enabled(self) -> bool:
-        return bool(self.tbank_terminal_key.strip() and self.tbank_password.strip())
+        return bool(self.yookassa_shop_id.strip() and self.yookassa_secret_key.strip())
 
     @property
     def is_production(self) -> bool:
@@ -81,6 +87,9 @@ class Settings(BaseSettings):
             for part in self.admin_emails.split(",")
             if part.strip()
         }
+
+    def login_stepup_exempt_set(self) -> set[str]:
+        return {part.strip().lower() for part in self.login_stepup_exempt_emails.split(",") if part.strip()}
 
     def trusted_proxy_set(self) -> set[str]:
         return {part.strip() for part in self.trusted_proxies.split(",") if part.strip()}

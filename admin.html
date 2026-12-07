@@ -7,178 +7,98 @@
   <script src="theme.js?v=20261110"></script>
   <title>Админ-панель — Практика Онлайн</title>
   <link rel="icon" type="image/png" href="./immages/Логотип.png">
+  <link rel="preload" href="./fonts/inter-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="site.css?v=20261206b">
   <style>
-    :root {
-      --radius: 20px;
-      --radius-sm: 14px;
-      --max: 1220px;
+    /* Админ-панель — DESIGN.md 1.9. Общие компоненты: site.css. */
+    .tabs-row { margin-bottom: 24px; }
+
+    /* Поля и кнопки, которые админка строит в JS (без классов .btn/.field) */
+    .admin input, .admin select, .admin textarea {
+      width: 100%; min-height: 36px; padding: 8px 10px; min-width: 0;
+      border: 1px solid rgba(var(--tint), 0.12); border-radius: var(--r-btn);
+      background: rgba(var(--tint), 0.03); color: var(--text);
+      font: inherit; font-size: 14px; line-height: 18px; outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: "Inter", "Segoe UI", Roboto, Arial, sans-serif;
-      color: var(--text);
-      background:
-        var(--bg);
-      min-height: 100vh;
+    html[data-theme="light"] .admin input, html[data-theme="light"] .admin select, html[data-theme="light"] .admin textarea { background-color: var(--surface); }
+    .admin input::placeholder { color: var(--muted); opacity: 0.6; }
+    .admin input:hover, .admin select:hover, .admin textarea:hover { border-color: var(--line-strong); }
+    .admin input:focus, .admin select:focus, .admin textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--brand-soft); }
+    .admin select {
+      appearance: none; -webkit-appearance: none; padding-right: 30px; cursor: pointer;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b9ab8f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+      background-repeat: no-repeat; background-position: right 10px center; background-size: 14px;
     }
-    .container { width: min(100% - 28px, var(--max)); margin-inline: auto; }
-    header {
-      position: sticky;
-      top: 0;
-      background: var(--surface-2);
-      border-bottom: 1px solid var(--line);
-      backdrop-filter: none;
-      z-index: 20;
+    .admin select option { background: var(--surface); color: var(--text); }
+    .admin input[type="date"] { color-scheme: inherit; }
+    .date-filter { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .date-filter span { font-size: 13px; color: var(--muted); flex-shrink: 0; }
+    .date-filter input { flex: 1; min-width: 0; width: 100%; }
+    .admin button:not(.seg-btn) {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      min-height: 36px; padding: 8px 12px; border: 0; border-radius: var(--r-btn); cursor: pointer; white-space: nowrap;
+      font: inherit; font-size: 14px; line-height: 16px; font-weight: 500; letter-spacing: 0.2px;
+      color: var(--text); background: linear-gradient(rgba(var(--tint), 0.03), rgba(var(--tint), 0.1));
+      box-shadow: inset 0 1px 0 rgba(var(--tint), 0.05), 0 0 0 1px var(--line-strong), inset 0 -1px 0 rgba(0, 0, 0, 0.2);
     }
-    .header-wrap {
-      height: 70px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
+    .admin button:not(.seg-btn):hover { box-shadow: inset 0 1px 0 rgba(var(--tint), 0.05), 0 0 0 1px var(--accent), inset 0 -1px 0 rgba(0, 0, 0, 0.2); }
+    .admin button.primary, .admin .toolbar button {
+      color: var(--on-brand); background: var(--brand);
+      box-shadow: 0 0 0 2px var(--btn-ring), 0 0 14px rgba(207, 167, 74, 0.25), inset 0 -1px 0.4px rgba(0, 0, 0, 0.2), inset 0 1px 0.4px rgba(255, 255, 255, 0.55);
     }
-    .brand img { width: clamp(160px, 22vw, 220px); height: 44px; object-fit: contain; }
-    .actions { display: flex; gap: 10px; align-items: center; }
-    .actions a {
-      text-decoration: none;
-      color: var(--muted);
-      border: 1px solid var(--line);
-      border-radius: 10px;
-      padding: 8px 12px;
-      font-weight: 600;
-      font-size: 0.9rem;
+    .admin button.primary:hover, .admin .toolbar button:hover { background: var(--brand-hover); box-shadow: 0 0 0 2px var(--btn-ring), 0 0 14px rgba(207, 167, 74, 0.25), inset 0 1px 0.4px rgba(255, 255, 255, 0.55); }
+    .admin button.danger { color: var(--err-text); background: var(--err-soft); box-shadow: 0 0 0 1px color-mix(in srgb, var(--err) 55%, transparent); }
+    .admin button.danger:hover { box-shadow: 0 0 0 1px var(--err); }
+    .admin button[disabled] { opacity: 0.3; cursor: not-allowed; }
+
+    /* Фильтры */
+    .toolbar {
+      display: grid; grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax(0, 1.12fr)) repeat(2, minmax(0, 1.15fr)) minmax(0, 0.8fr) auto; gap: 8px; margin-bottom: 16px; padding: 12px;
+      border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--card-bg); box-shadow: inset 0 1px 0 var(--hl);
     }
-    .actions a:hover { color: var(--text); border-color: var(--brand); }
-    main { padding: 24px 0 36px; }
-    h1 { font-size: clamp(1.35rem, 2.8vw, 2rem); margin-bottom: 8px; }
-    .sub { color: var(--muted); margin-bottom: 18px; }
-    .tabs { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
-    .tab-btn {
-      border: 1px solid var(--line-strong);
-      border-radius: 10px;
-      background: var(--surface-2);
-      color: var(--accent);
-      padding: 9px 12px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .tab-btn.active {
-      color: #1a1307;
-      border: none;
-      background: var(--brand);
-    }
+    .toolbar.short { grid-template-columns: 2fr repeat(2, minmax(0, 1fr)) auto; }
+    .toolbar input, .toolbar select, .toolbar button { min-height: 40px; }
+
     .panel { display: none; }
     .panel.active { display: block; }
-    .toolbar {
-      display: grid;
-      grid-template-columns: repeat(7, minmax(0, 1fr));
-      gap: 10px;
-      margin-bottom: 14px;
-    }
-    .toolbar.short { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-    .toolbar input,
-    .toolbar select,
-    .toolbar textarea {
-      border-radius: 10px;
-      border: 1px solid var(--line-strong);
-      background: var(--surface-2);
-      color: var(--text);
-      padding: 10px 12px;
-      font-size: 0.92rem;
-      outline: none;
-      width: 100%;
-    }
-    .toolbar button {
-      border: none;
-      border-radius: 10px;
-      padding: 10px 14px;
-      font-size: 0.92rem;
-      font-weight: 700;
-      cursor: pointer;
-      color: #1a1307;
-      background: var(--brand);
-    }
-    .state {
-      margin-bottom: 14px;
-      border-radius: 10px;
-      padding: 10px 14px;
-      font-size: 0.92rem;
-      display: none;
-    }
-    .state.ok { background: var(--ok-soft); border: 1px solid var(--ok); color: var(--ok-text); }
-    .state.err { background: var(--err-soft); border: 1px solid var(--err); color: var(--err-text); }
-    .list { display: grid; gap: 12px; }
-    .item {
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: var(--radius-sm);
-      box-shadow: none;
-      padding: 16px;
-    }
-    .row {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 10px;
-      margin-bottom: 10px;
-    }
-    .cell { background: var(--surface-2); border-radius: 10px; padding: 10px; }
-    .label { color: var(--muted); font-size: 0.82rem; margin-bottom: 3px; }
-    .value { font-size: 0.92rem; word-break: break-word; }
-    .bottom { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-top: 6px; }
+    .state { display: none; margin-bottom: 16px; padding: 12px 14px; border-radius: var(--r-btn); font-size: 14px; line-height: 1.5; border: 1px solid transparent; }
+    .state.ok { color: var(--ok-text); background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+    .state.err { color: var(--err-text); background: var(--err-soft); border-color: color-mix(in srgb, var(--err) 40%, transparent); }
+
+    /* Карточки записей */
+    .list { display: grid; gap: 16px; }
+    .item { min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--card-bg); box-shadow: inset 0 1px 0 var(--hl); }
+    .row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+    .cell { min-width: 0; padding: 14px; border-radius: var(--r-card); background: rgba(var(--tint), 0.02); border: 1px solid rgba(var(--tint), 0.08); }
+    .cell input, .cell select { margin-bottom: 2px; }
+    .label { margin-bottom: 4px; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.02em; color: var(--muted); }
+    .value { font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+    .bottom { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(var(--tint), 0.08); }
+    .bottom > .value { color: var(--muted); font-size: 13px; }
     .mini-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    select, button, textarea, input {
-      border-radius: 10px;
-      border: 1px solid var(--line-strong);
-      background: var(--surface-2);
-      color: var(--text);
-      padding: 9px 11px;
-      font-size: 0.92rem;
-    }
-    button.primary {
-      cursor: pointer;
-      color: #1a1307;
-      font-weight: 700;
-      background: var(--brand);
-      border: none;
-    }
-    button.danger {
-      cursor: pointer;
-      color: var(--err-text);
-      background: var(--err-soft);
-      border: 1px solid var(--err);
-      font-weight: 700;
-    }
-    .timeline { margin-top: 8px; display: grid; gap: 6px; }
-    .timeline-item {
-      border-left: 2px solid var(--line-strong);
-      padding-left: 8px;
-      font-size: 0.85rem;
-      color: var(--muted);
-    }
-    .user-actions {
-      margin-top: 10px;
-      border-top: 1px solid var(--line);
-      padding-top: 10px;
-      display: none;
-    }
-    .user-actions.active {
-      display: grid;
-      gap: 8px;
-    }
-    .pagination {
-      margin-top: 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
+    .mini-actions select, .mini-actions input { width: auto; min-width: 160px; }
+    .user-actions { display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(var(--tint), 0.08); }
+    .user-actions.active { display: grid; gap: 8px; }
+
+    .pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
+    .pagination > .value { color: var(--muted); }
     .pager-buttons { display: flex; gap: 8px; align-items: center; }
-    .pager-buttons button[disabled] { opacity: 0.45; cursor: default; }
-    @media (max-width: 980px) {
+
+    @media (max-width: 1063px) {
+      .toolbar, .toolbar.short { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .toolbar > :first-child { grid-column: 1 / -1; }
+      .toolbar button { grid-column: 1 / -1; }
+      .row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 639px) {
+      .tabs-row .seg { display: grid; grid-template-columns: 1fr 1fr; width: 100%; border-radius: 24px; }
+      .tabs-row .seg-btn { white-space: normal; text-align: center; line-height: 1.2; padding: 6px 8px; }
       .toolbar, .toolbar.short { grid-template-columns: 1fr; }
       .row { grid-template-columns: 1fr; }
-      .header-wrap { height: auto; padding: 10px 0; flex-wrap: wrap; justify-content: center; }
+      .item { padding: 16px; }
+      .mini-actions { width: 100%; }
+      .mini-actions > * { flex: 1 1 100%; width: 100%; }
     }
   </style>
   <link rel="stylesheet" href="theme.css?v=20261110">
@@ -187,26 +107,38 @@
   <script src="notifications.js?v=20261130" defer></script>
   <script src="motion.js?v=20261110" defer></script>
 </head>
-<body>
+<body class="page">
   <header>
-    <div class="container header-wrap">
-      <a class="brand" href="index.html"><img src="./immages/Название.png" alt="Практикант Ру"></a>
-      <div class="actions">
-        <button class="theme-toggle" type="button" aria-label="Сменить тему"></button>
-        <a href="index.html">Главная</a>
-        <a href="#" id="logoutBtn">Выйти</a>
+    <nav class="navbar" aria-label="Навигация админ-панели">
+      <a class="brand" href="index.html" aria-label="Практикант Ру — на главную">
+        <img class="brand-mark" src="./immages/Логотип.png" alt="" width="31" height="24">
+        <img class="brand-full" src="./immages/Название.png" alt="Практикант Ру" width="138" height="32">
+      </a>
+      <div class="nav-links">
+        <a class="nav-link" href="index.html">Главная</a>
+        <a class="nav-link" href="cabinet.html">Личный кабинет</a>
+        <a class="nav-link" href="admin.html" aria-current="page">Админ-панель</a>
       </div>
-    </div>
+      <div class="nav-tools header-actions">
+        <button class="theme-toggle" type="button" aria-label="Сменить тему"></button>
+        <a href="#" class="nav-link nav-link--danger" id="logoutBtn">Выйти</a>
+      </div>
+    </nav>
   </header>
-  <main class="container">
-    <h1>Админ-панель</h1>
-    <p class="sub">Управление заявками практики, аккаунтами и заявками на вывод средств</p>
+  <main class="page-main admin">
+    <div class="page-head">
+      <span class="eyebrow">Администрирование</span>
+      <h1 class="page-title">Админ-панель</h1>
+      <p class="page-sub">Заявки на практику, аккаунты, выводы средств и промокоды</p>
+    </div>
 
-    <div class="tabs">
-      <button class="tab-btn active" data-tab="practiceTab">Заявки практики</button>
-      <button class="tab-btn" data-tab="accountsTab">Аккаунты</button>
-      <button class="tab-btn" data-tab="withdrawalsTab">Заявки на вывод</button>
-      <button class="tab-btn" data-tab="promocodesTab">Промокоды</button>
+    <div class="tabs-row">
+      <div class="seg tabs" role="tablist" aria-label="Разделы">
+        <button class="tab-btn seg-btn active" type="button" data-tab="practiceTab">Заявки практики</button>
+        <button class="tab-btn seg-btn" type="button" data-tab="accountsTab">Аккаунты</button>
+        <button class="tab-btn seg-btn" type="button" data-tab="withdrawalsTab">Заявки на вывод</button>
+        <button class="tab-btn seg-btn" type="button" data-tab="promocodesTab">Промокоды</button>
+      </div>
     </div>
 
     <div id="ok" class="state ok"></div>
@@ -235,8 +167,8 @@
           <option value="with">Только с промокодом</option>
           <option value="without">Без промокода</option>
         </select>
-        <input id="pDateFromFilter" type="date" title="Дата от">
-        <input id="pDateToFilter" type="date" title="Дата до">
+        <label class="date-filter"><span>с</span><input id="pDateFromFilter" type="date" title="Заявки созданы с" aria-label="Заявки созданы с"></label>
+        <label class="date-filter"><span>по</span><input id="pDateToFilter" type="date" title="Заявки созданы по" aria-label="Заявки созданы по"></label>
         <select id="pPageSizeFilter">
           <option value="10" selected>10 / стр</option>
           <option value="20">20 / стр</option>
@@ -331,6 +263,13 @@
     </section>
   </main>
 
+  <footer class="footer-mini">
+    <div class="footer-legal">
+      <p>© 2026 Практика Онлайн · <a href="privacy-policy.html#offer">Публичная оферта</a> · <a href="privacy-policy.html#policy">Политика обработки персональных данных</a> · <a href="mailto:info@online-praktikant.ru">info@online-praktikant.ru</a></p>
+      <p>ИП Маслов Анатолий Фёдорович · ИНН 660406410563 · ОГРНИП 326965800300719</p>
+    </div>
+  </footer>
+
   <script src="auth.js?v=20261130"></script>
   <script>
     const STATUSES = ["Ожидает оплаты", "Не оплачена", "Ждёт подтверждения", "Отклонена", "Активна", "Завершена"];
@@ -339,7 +278,8 @@
       if (!p) return "Оплата: —";
       if (p.refunded) return `Оплата: возврат ${formatMoney(p.amount)}`;
       if (p.paid) return `Оплачено: ${formatMoney(p.amount)}`;
-      return `Оплата: не оплачено (${p.status})`;
+      const labels = { creating: "создаётся", pending: "ждём оплату", waiting_for_capture: "ждём списания", canceled: "отменена", error: "ошибка" };
+      return `Оплата: не оплачено (${labels[p.status] || p.status})`;
     }
 
     const okEl = document.getElementById("ok");

@@ -9,7 +9,13 @@ def normalize_email(email: str | None) -> str:
 
 
 def normalize_phone(phone: str | None) -> str:
-    return "".join(ch for ch in (phone or "") if ch.isdigit())
+    """Цифры номера; российский номер приводится к виду 7XXXXXXXXXX (ввод через 8, +7 или без кода — одинаково)."""
+    digits = "".join(ch for ch in (phone or "") if ch.isdigit())
+    if len(digits) == 11 and digits[0] == "8":
+        return "7" + digits[1:]
+    if len(digits) == 10 and digits[0] == "9":
+        return "7" + digits
+    return digits
 
 
 def normalize_card_number(value: str | None) -> str:

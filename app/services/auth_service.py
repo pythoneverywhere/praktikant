@@ -232,6 +232,10 @@ class AuthService:
         return user
 
     def _needs_login_step_up(self, user: User, request: Request) -> tuple[bool, str]:
+        # Тестовый аккаунт для проверки сайта (LOGIN_STEPUP_EXEMPT_EMAILS): вход по паролю без кода.
+        # Администраторов исключение не касается никогда.
+        if user.role != "admin" and (user.email or "").lower() in self.settings.login_stepup_exempt_set():
+            return False, "exempt"
         if self.settings.login_stepup_always:
             return True, "always"
         fingerprint = get_device_fingerprint(request)

@@ -72,6 +72,7 @@
     .pay h2 { font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: 0.2px; }
     .pay .pay-amount { font-size: 48px; line-height: 1; font-weight: 600; letter-spacing: 0.3px; color: var(--accent); font-variant-numeric: tabular-nums; }
     .pay .pay-hint { max-width: 40ch; font-size: 15px; line-height: 1.5; color: var(--muted); }
+    .pay-later-note { margin-top: -4px; font-size: 13px; line-height: 1.5; color: var(--muted); text-align: center; }
     .pay-actions { display: grid; gap: 12px; width: 100%; max-width: 320px; }
     .pay-status { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
     .pay-status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); animation: pay-pulse 1.2s ease-in-out infinite; }
@@ -217,6 +218,8 @@
           <span class="btn-spinner" aria-hidden="true"></span>
           <svg class="btn-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" stroke-dasharray="30" stroke-dashoffset="0"/></svg>
         </button>
+        <button class="btn btn--dark btn--lg btn--block" type="submit" id="payLaterBtn">Отправить без оплаты</button>
+        <p class="pay-later-note">Можно сначала обсудить детали с нами, а оплатить позже — в личном кабинете.</p>
       </form>
       </div>
 
@@ -227,7 +230,7 @@
         <p class="pay-hint" id="payHint">Нажмите «Перейти к оплате» — откроется защищённая страница ЮKassa. Оплатить можно через СБП, картой, SberPay или ЮMoney.</p>
         <div class="pay-actions">
           <a class="btn btn--gold btn--lg pay-go" id="payGo" href="#" target="_blank" rel="noopener noreferrer">Перейти к оплате</a>
-          <a class="btn btn--dark btn--lg pay-later" href="cabinet.html">Оплатить позже</a>
+          <a class="btn btn--dark btn--lg pay-later" id="payLater" href="cabinet.html">Оплатить позже</a>
         </div>
         <div class="pay-status" id="payStatus" role="status">Ожидаем оплату…</div>
       </div>
@@ -257,7 +260,7 @@
     </div>
   </footer>
 
-  <script src="auth.js?v=20261130"></script>
+  <script src="auth.js?v=20261217"></script>
   <script>
     const okEl = document.getElementById("ok");
     const errEl = document.getElementById("error");
@@ -295,10 +298,14 @@
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     submitBtn.addEventListener("animationend", () => submitBtn.classList.remove("is-error"));
 
+    const payLaterBtn = document.getElementById("payLaterBtn");
+    let activeBtn = submitBtn;
+
     function setBtnState(state) {
-      submitBtn.classList.remove("is-loading", "is-done");
-      if (state) submitBtn.classList.add(state);
+      activeBtn.classList.remove("is-loading", "is-done", "is-busy");
+      if (state) activeBtn.classList.add(activeBtn === submitBtn ? state : "is-busy");
       submitBtn.disabled = Boolean(state);
+      payLaterBtn.disabled = Boolean(state);
     }
 
     // Высота карточки плавно подстраивается под экран успеха.
@@ -373,6 +380,16 @@
       status: document.getElementById("payStatus"),
     };
     let payPollTimer = null;
+    let payingAppId = null;
+
+    // «Оплатить позже»: заявка не сгорит через час, мы свяжемся с клиентом, оплата — из кабинета.
+    document.getElementById("payLater").addEventListener("click", async (e) => {
+      if (!payingAppId) return;
+      e.preventDefault();
+      clearInterval(payPollTimer);
+      await Auth.deferPayment(payingAppId);
+      location.href = "cabinet.html";
+    });
 
     function setPayStatus(text, isError = false) {
       payEl.status.textContent = text;
@@ -394,6 +411,7 @@
         showErr("Не удалось открыть оплату. Попробуйте ещё раз из личного кабинета.");
         return;
       }
+      payingAppId = applicationId;
       payEl.title.textContent = `Оплата заявки №${applicationId}`;
       payEl.amount.textContent = `${Number(payment.amount || 0).toLocaleString("ru-RU")} ₽`;
       payEl.go.href = payUrl;
@@ -533,6 +551,9 @@
 
     document.getElementById("applyForm").addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (submitBtn.disabled) return;
+      const payLater = e.submitter === payLaterBtn;
+      activeBtn = payLater ? payLaterBtn : submitBtn;
       const tariff = document.getElementById("tariff").value;
       const startDate = startDateEl.value;
       const endDate = endDateEl.value;
@@ -570,7 +591,7 @@
       setBtnState("is-loading");
       // Небольшая минимальная задержка, чтобы загрузка не «мигала» при быстром ответе.
       const [result] = await Promise.all([
-        Auth.createApplication(tariff, socials, startDate, endDate, promoCode, study),
+        Auth.createApplication(tariff, socials, startDate, endDate, promoCode, study, payLater),
         wait(reducedMotion ? 0 : 650),
       ]);
       if (!result.ok) {
@@ -584,6 +605,12 @@
       promoEl.value = "";
       updateCalc();
       const app = result.application || {};
+      if (app.status === "Ожидает оплаты" && app.payLater) {
+        setBtnState(null);
+        document.getElementById("successTitle").textContent = "Заявка отправлена! Оплатить можно позже в личном кабинете";
+        showSuccess();
+        return;
+      }
       if (app.status === "Ожидает оплаты") {
         setBtnState(null);
         if (result.payment) {

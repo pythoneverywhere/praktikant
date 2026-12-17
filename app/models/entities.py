@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import ForeignKey, Index, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import Boolean, ForeignKey, Index, Integer, String, Text, UniqueConstraint, false, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -114,6 +114,8 @@ class Application(Base, TimestampMixin):
     first_month_discount: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     total_price: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     referral_reward: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Клиент отложил оплату: заявка «Ожидает оплаты» не сгорает по таймауту, админы видят её сразу.
+    pay_later: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now(), nullable=False)
 
 

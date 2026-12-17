@@ -270,7 +270,7 @@
     </div>
   </footer>
 
-  <script src="auth.js?v=20261130"></script>
+  <script src="auth.js?v=20261217"></script>
   <script>
     const STATUSES = ["Ожидает оплаты", "Не оплачена", "Ждёт подтверждения", "Отклонена", "Активна", "Завершена"];
 
@@ -420,7 +420,7 @@
                 <div class="label" style="margin-top:8px">Практика</div>
                 <div class="value">${escapeHtml(formatDate(a.practiceStartAt))} - ${escapeHtml(formatDate(a.practiceEndAt))}</div>
                 <div class="label" style="margin-top:8px">Статус</div>
-                <div class="value">${escapeHtml(a.status)}</div>
+                <div class="value">${escapeHtml(a.status)}${a.payLater && a.status === "Ожидает оплаты" ? " · оплата отложена" : ""}</div>
                 <div class="label" style="margin-top:8px">Создана</div>
                 <div class="value">${escapeHtml(formatDate(a.createdAt))}</div>
               </div>

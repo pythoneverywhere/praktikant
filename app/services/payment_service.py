@@ -3,7 +3,8 @@
 Жизненный цикл:
   заявка «Ожидает оплаты» -> POST /payments (confirmation=redirect) -> клиент платит на странице ЮKassa ->
   уведомление payment.succeeded (или опрос GET /payments/{id}) -> заявка «Ждёт подтверждения» -> уведомления админам.
-  Не оплачено за PAYMENT_TTL_MINUTES -> заявка «Не оплачена», платёж помечается отменённым у нас
+  Клиент может отложить оплату (pay_later): заявка остаётся «Ожидает оплаты» без срока, админы видят её сразу.
+  Не оплачено за PAYMENT_TTL_MINUTES (и оплата не отложена) -> заявка «Не оплачена», платёж помечается отменённым у нас
   (платёж в статусе pending ЮKassa отменить через API не даёт; если клиент всё же заплатит позже,
   заявка восстановится или деньги вернутся автоматически).
   Отклонение / отзыв оплаченной заявки до активации -> полный возврат (POST /refunds).
@@ -380,6 +381,7 @@ class PaymentService:
             self.db.execute(
                 select(Application.id).where(
                     Application.status == AppStatus.AWAITING_PAYMENT.value,
+                    Application.pay_later.is_(False),
                     func.coalesce(last_payment_at, Application.created_at) < func.now() - ttl,
                 )
             ).scalars()

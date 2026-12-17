@@ -148,7 +148,7 @@ const Auth = {
     });
   },
 
-  createApplication(tariff, socials, startDate, endDate, promoCode, study = {}) {
+  createApplication(tariff, socials, startDate, endDate, promoCode, study = {}, payLater = false) {
     return this._request("/api/applications", {
       method: "POST",
       body: {
@@ -156,8 +156,13 @@ const Auth = {
         institution: study.institution || "",
         course: study.course || "",
         direction: study.direction || "",
+        payLater: Boolean(payLater),
       },
     });
+  },
+
+  deferPayment(applicationId) {
+    return this._request(`/api/applications/${applicationId}/pay-later`, { method: "POST" });
   },
 
   payApplication(applicationId) {

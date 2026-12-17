@@ -83,6 +83,7 @@ class ApplicationCreateIn(BaseModel):
     endDate: Annotated[str, StringConstraints(max_length=32)] | None = None
     months: Annotated[str, StringConstraints(max_length=32)] | int | None = None
     promoCode: Annotated[str, StringConstraints(max_length=32)] | None = None
+    payLater: bool = False
 
     @model_validator(mode="before")
     @classmethod

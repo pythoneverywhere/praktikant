@@ -31,6 +31,7 @@ class ApplicationService:
         institution: str = "",
         course: str = "",
         direction: str = "",
+        pay_later: bool = False,
     ) -> Application:
         # Блокируем строку пользователя: параллельные запросы не создадут две заявки
         # и не применят промокод дважды.
@@ -101,6 +102,7 @@ class ApplicationService:
         # С подключённым эквайрингом заявка сначала ждёт оплату; админы узнают о ней после оплаты.
         needs_payment = get_settings().payments_enabled and int(pricing["total_price"]) > 0
         initial_status = AppStatus.AWAITING_PAYMENT.value if needs_payment else AppStatus.WAITING.value
+        pay_later = bool(pay_later and needs_payment)
         app = self.apps.create_application(
             Application(
                 user_id=user_id,
@@ -119,6 +121,7 @@ class ApplicationService:
                 first_month_discount=int(pricing["promo_discount"]),
                 total_price=int(pricing["total_price"]),
                 referral_reward=referrer_reward,
+                pay_later=pay_later,
             )
         )
         self.apps.add_status_history(
@@ -126,14 +129,40 @@ class ApplicationService:
             old_status=None,
             new_status=initial_status,
             changed_by_user_id=user_id,
-            note="Заявка создана пользователем",
+            note="Заявка создана пользователем" + (", оплата отложена" if pay_later else ""),
         )
         self.db.commit()
         self.db.refresh(app)
-        if not needs_payment:
+        # Отложенная оплата: заявку видно админам сразу, чтобы связаться с клиентом до оплаты.
+        if not needs_payment or pay_later:
             user = self.users.by_id(user_id)
             self.notifier.application_created(user, app)
             self.notifier.admin_new_application(user, app)
+        return app
+
+    def defer_payment(self, user_id: int, application_id: int) -> Application:
+        """Клиент нажал «Оплатить позже» на экране оплаты: заявка перестаёт сгорать по таймауту."""
+        app = self.apps.lock_by_id(application_id)
+        if not app or app.user_id != user_id:
+            raise LookupError("Заявка не найдена")
+        if app.status != AppStatus.AWAITING_PAYMENT.value:
+            raise ValueError("Заявка не ожидает оплаты")
+        if app.pay_later:
+            self.db.commit()
+            return app
+        app.pay_later = True
+        self.apps.add_status_history(
+            application_id=app.id,
+            old_status=app.status,
+            new_status=app.status,
+            changed_by_user_id=user_id,
+            note="Клиент отложил оплату",
+        )
+        self.db.commit()
+        self.db.refresh(app)
+        user = self.users.by_id(user_id)
+        self.notifier.application_created(user, app)
+        self.notifier.admin_new_application(user, app)
         return app
 
     def _payments(self):

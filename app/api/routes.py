@@ -158,6 +158,7 @@ def map_application(app, history_map: dict[int, list], user: dict | None = None,
         "weeks": app.months,
         "months": app.months,
         "status": app.status,
+        "payLater": bool(getattr(app, "pay_later", False)),
         "practiceStartAt": app.activated_at,
         "practiceEndAt": app.ends_at,
         "activatedAt": app.activated_at,
@@ -551,12 +552,13 @@ def create_application(
             institution=payload.institution,
             course=payload.course,
             direction=payload.direction,
+            pay_later=payload.payLater,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     payment = None
     payment_error = None
-    if app.status == AppStatus.AWAITING_PAYMENT.value:
+    if app.status == AppStatus.AWAITING_PAYMENT.value and not app.pay_later:
         try:
             payment = PaymentService(db).start(app, UserRepository(db).by_id(user_id))
         except YooKassaError as exc:
@@ -571,6 +573,7 @@ def create_application(
             "weeks": app.months,
             "promoCode": app.promo_code,
             "totalPrice": int(app.total_price or 0),
+            "payLater": bool(app.pay_later),
         },
     )
     history_map = svc.list_history_map([app.id])
@@ -609,6 +612,25 @@ def pay_application(
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     db.refresh(app)
     return {"applicationStatus": app.status, "payment": map_payment(payment, include_url=True)}
+
+
+@router.post("/applications/{application_id}/pay-later")
+def defer_application_payment(
+    application_id: int,
+    user_id: int = Depends(current_user_id),
+    db: Session = Depends(db_dep),
+):
+    """«Оплатить позже»: заявка остаётся «Ожидает оплаты» без срока, админы получают уведомление."""
+    svc = ApplicationService(db)
+    try:
+        app = svc.defer_payment(user_id, application_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    log_user_action(db, user_id, "application_payment_deferred", {"applicationId": app.id})
+    history_map = svc.list_history_map([app.id])
+    return {"ok": True, "application": map_application(app, history_map)}
 
 
 @router.get("/applications/{application_id}/payment")

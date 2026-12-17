@@ -468,7 +468,7 @@
     </div>
   </footer>
 
-  <script src="auth.js?v=20261130"></script>
+  <script src="auth.js?v=20261217"></script>
   <script>
     let currentUser = null;
     const SECTION_TO_PANEL = {
@@ -734,7 +734,9 @@
       if (awaitingPayment) {
         payBtn.href = `apply.html?pay=${encodeURIComponent(sub.id)}`;
         payBtn.style.display = 'inline-flex';
-        document.getElementById('subHint').textContent = 'Заявка ещё не оплачена. Оплатите её через ЮKassa (СБП, карта, SberPay) — после оплаты мы возьмём её в работу.';
+        document.getElementById('subHint').textContent = sub.payLater
+          ? 'Оплата отложена — мы свяжемся с вами и всё обсудим. Оплатить можно в любой момент через ЮKassa (СБП, карта, SberPay), после оплаты возьмём заявку в работу.'
+          : 'Заявка ещё не оплачена. Оплатите её через ЮKassa (СБП, карта, SberPay) — после оплаты мы возьмём её в работу.';
       } else if (sub.payment && sub.payment.paid && !sub.payment.refunded) {
         document.getElementById('subHint').textContent += ` · Оплачено ${formatMoney(sub.payment.amount)}`;
       } else if (sub.payment && sub.payment.refunded) {

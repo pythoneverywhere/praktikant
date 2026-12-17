@@ -98,12 +98,14 @@ class NotificationService:
         if not user:
             return
         title = f"Заявка №{app.id} принята"
+        deferred = bool(app.pay_later) and not paid_amount
         paid = f"Оплата {paid_amount} ₽ получена, спасибо!\n" if paid_amount else ""
-        body = f"{paid}Мы получили вашу заявку и скоро свяжемся с вами.\nСтатус: {app.status}\n{_app_summary(app)}"
+        later = "Оплатить заявку можно позже в личном кабинете.\n" if deferred else ""
+        body = f"{paid}Мы получили вашу заявку и скоро свяжемся с вами.\n{later}Статус: {app.status}\n{_app_summary(app)}"
         self._push([user], "application_created", title, body, "cabinet.html")
         paragraphs = ([f"Оплата {paid_amount} ₽ получена, спасибо!"] if paid_amount else []) + [
             "Мы получили вашу заявку и скоро свяжемся с вами. Следить за статусом можно в личном кабинете."
-        ]
+        ] + (["Оплату вы отложили — оплатить заявку можно в личном кабинете, когда будете готовы."] if deferred else [])
         _send_email_async(
             user.email,
             f"{title} — Практика Онлайн",
@@ -162,6 +164,8 @@ class NotificationService:
             details.append(f"Промокод: {app.promo_code}")
         if paid_amount:
             details.append(f"Оплачено онлайн (ЮKassa): {paid_amount} ₽")
+        elif app.pay_later:
+            details.append("Оплата: отложена клиентом, ещё не оплачено")
         body = "\n".join(details)
         self._push(admins, "admin_new_application", title, body, "admin.html")
         pairs = [tuple(line.split(": ", 1)) if ": " in line else ("", line) for line in "\n".join(details).split("\n")]

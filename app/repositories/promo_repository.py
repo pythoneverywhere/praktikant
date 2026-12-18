@@ -1,7 +1,8 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 
+from app.core.constants import AppStatus
 from app.models.entities import Application, PromoCodeState, User
 from app.repositories.base import BaseRepository
 
@@ -70,3 +71,24 @@ class PromoRepository(BaseRepository[PromoCodeState]):
             .limit(limit)
         )
         return list(self.db.execute(stmt).scalars().all())
+
+    def usage_stats(self, codes: list[str]) -> dict[str, dict]:
+        """Сколько раз применён код, сколько оплачено и сколько начислено владельцу."""
+        if not codes:
+            return {}
+        paid = [AppStatus.WAITING.value, AppStatus.ACTIVE.value, AppStatus.COMPLETED.value]
+        rows = self.db.execute(
+            select(
+                Application.promo_code,
+                func.count(Application.id),
+                func.coalesce(func.sum(case((Application.status.in_(paid), 1), else_=0)), 0),
+                func.coalesce(func.sum(case((Application.status.in_(paid), Application.total_price), else_=0)), 0),
+                func.coalesce(func.sum(case((Application.status.in_(paid), Application.referral_reward), else_=0)), 0),
+            )
+            .where(Application.promo_code.in_(codes))
+            .group_by(Application.promo_code)
+        ).all()
+        return {
+            code: {"uses": int(u), "paidUses": int(p), "revenue": int(r or 0), "rewards": int(w or 0)}
+            for code, u, p, r, w in rows
+        }

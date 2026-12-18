@@ -26,6 +26,8 @@ PUBLIC_FILES = {
     "cabinet.html",
     "apply.html",
     "admin.html",
+    "admin.js",
+    "admin.css",
     "auth.js",
     "theme.js",
     "theme.css",

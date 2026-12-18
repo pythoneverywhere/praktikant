@@ -145,3 +145,11 @@ class AdminUserUpdateIn(BaseModel):
 class AdminPromoCodeFreezeIn(BaseModel):
     frozen: bool
     note: Annotated[str, StringConstraints(max_length=1000)] | None = None
+
+
+class AdminNoteIn(BaseModel):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class AdminEmailVerifiedIn(BaseModel):
+    verified: bool

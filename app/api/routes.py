@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.api.deps import (
@@ -23,6 +23,8 @@ from app.repositories.notification_repository import NotificationRepository
 from app.repositories.user_action_repository import UserActionRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.api import (
+    AdminEmailVerifiedIn,
+    AdminNoteIn,
     AdminPromoCodeFreezeIn,
     AdminApplicationStatusIn,
     AdminUserUpdateIn,
@@ -821,6 +823,8 @@ def referral_withdraw(user_id: int = Depends(current_user_id), db: Session = Dep
 def admin_users(
     q: str | None = None,
     role: str | None = None,
+    verified: str | None = None,
+    sort: str | None = None,
     page: int = 1,
     pageSize: int = 10,
     _admin_id: int = Depends(current_admin_user_id),
@@ -829,9 +833,13 @@ def admin_users(
     svc = AdminService(db)
     page = max(1, page)
     page_size = min(100, max(1, pageSize))
-    users, total = svc.list_users(q, role, page, page_size)
+    users, total = svc.list_users(q, role, page, page_size, verified=verified, sort=sort)
+    counts = AdminRepository(db).user_app_counts([u.id for u in users])
     return {
-        "users": [map_user(u) for u in users],
+        "users": [
+            {**map_user(u), "applicationsCount": counts.get(u.id, {}).get("count", 0), "spent": counts.get(u.id, {}).get("spent", 0)}
+            for u in users
+        ],
         "pagination": {
             "page": page,
             "pageSize": page_size,
@@ -897,9 +905,16 @@ def admin_promocodes(
     rows, total = svc.list_promocodes(q, frozen, page, page_size)
     frozen_by_ids = {state.frozen_by_user_id for _owner, state in rows if state and state.frozen_by_user_id}
     frozen_by_map = {uid: user_repo.by_id(uid) for uid in frozen_by_ids}
+    from app.repositories.promo_repository import PromoRepository
+
+    usage = PromoRepository(db).usage_stats([owner.referral_code for owner, _state in rows])
+    empty_usage = {"uses": 0, "paidUses": 0, "revenue": 0, "rewards": 0}
     return {
         "promocodes": [
-            map_promocode(owner, state, frozen_by_map.get(state.frozen_by_user_id) if state else None)
+            {
+                **map_promocode(owner, state, frozen_by_map.get(state.frozen_by_user_id) if state else None),
+                "stats": usage.get(owner.referral_code, empty_usage),
+            }
             for owner, state in rows
         ],
         "pagination": {
@@ -983,6 +998,9 @@ def admin_applications(
     promo: str | None = None,
     dateFrom: str | None = None,
     dateTo: str | None = None,
+    sort: str | None = None,
+    payLater: bool = False,
+    userId: int | None = None,
     page: int = 1,
     pageSize: int = 10,
     _admin_id: int = Depends(current_admin_user_id),
@@ -995,7 +1013,10 @@ def admin_applications(
     page_size = min(100, max(1, pageSize))
     date_from = parse_admin_date(dateFrom, "T00:00:00")
     date_to = parse_admin_date(dateTo, "T23:59:59")
-    apps, total = svc.list_admin_applications(q, status, tariff, promo, date_from, date_to, page, page_size)
+    apps, total = svc.list_admin_applications(
+        q, status, tariff, promo, date_from, date_to, page, page_size, sort=sort, pay_later=payLater, user_id=userId
+    )
+    status_counts = svc.application_status_counts(q, tariff, promo, date_from, date_to) if not userId else {}
     history_map = app_svc.list_history_map([a.id for a in apps])
     user_map = {a.user_id: user_repo.by_id(a.user_id) for a in apps}
     payments = PaymentService(db).latest_map([a.id for a in apps])
@@ -1009,6 +1030,7 @@ def admin_applications(
             )
             for a in apps
         ],
+        "statusCounts": status_counts,
         "pagination": {
             "page": page,
             "pageSize": page_size,
@@ -1129,3 +1151,310 @@ def admin_withdrawals_status(
     )
     db.commit()
     return {"ok": True}
+
+
+# ---------- Админка: дашборд, детали, платежи, журнал, выгрузка ----------
+
+
+def paginate(total: int, page: int, page_size: int) -> dict:
+    return {
+        "page": page,
+        "pageSize": page_size,
+        "total": total,
+        "totalPages": max(1, (total + page_size - 1) // page_size),
+    }
+
+
+def map_admin_payment(p, user=None) -> dict:
+    return {
+        **map_payment(p),
+        "applicationId": p.application_id,
+        "userId": p.user_id,
+        "orderId": p.order_id,
+        "providerPaymentId": p.provider_payment_id,
+        "refundId": p.refund_id,
+        "refundedAt": p.refunded_at,
+        "error": p.error,
+        "rawStatus": p.status,
+        "updatedAt": p.updated_at,
+        "user": map_user(user) if user else None,
+    }
+
+
+def map_audit(row, admin=None) -> dict:
+    import json
+
+    meta = {}
+    if row.meta_json:
+        try:
+            meta = json.loads(row.meta_json)
+        except ValueError:
+            meta = {}
+    return {
+        "id": row.id,
+        "action": row.action,
+        "entityType": row.entity_type,
+        "entityId": row.entity_id,
+        "meta": meta,
+        "createdAt": row.created_at,
+        "admin": {"id": admin.id, "name": admin.name, "email": admin.email} if admin else None,
+    }
+
+
+def _users_by_ids(db: Session, ids) -> dict:
+    repo = UserRepository(db)
+    return {uid: repo.by_id(uid) for uid in {i for i in ids if i}}
+
+
+@router.get("/admin/stats")
+def admin_stats(
+    period: int = 30,
+    _admin_id: int = Depends(current_admin_user_id),
+    db: Session = Depends(db_dep),
+):
+    days = None if period <= 0 else min(period, 3650)
+    return AdminService(db).stats(days)
+
+
+@router.get("/admin/applications/{application_id}")
+def admin_application_detail(
+    application_id: int,
+    _admin_id: int = Depends(current_admin_user_id),
+    db: Session = Depends(db_dep),
+):
+    from sqlalchemy import select as sa_select
+
+    from app.models.entities import Payment
+
+    app_svc = ApplicationService(db)
+    app = app_svc.apps.by_id(application_id)
+    if not app:
+        raise HTTPException(status_code=404, detail="Заявка не найдена")
+    user = UserRepository(db).by_id(app.user_id)
+    referrer = UserRepository(db).by_id(app.referrer_user_id) if app.referrer_user_id else None
+    payments = list(
+        db.execute(
+            sa_select(Payment).where(Payment.application_id == app.id).order_by(Payment.id.desc())
+        ).scalars()
+    )
+    history_map = app_svc.list_history_map([app.id])
+    svc = AdminService(db)
+    notes = svc.application_notes(app.id)
+    actor_ids = [n.admin_user_id for n in notes] + [h.changed_by_user_id for h in history_map.get(app.id, [])]
+    actors = _users_by_ids(db, actor_ids)
+    data = map_application(app, history_map, map_user(user) if user else {"id": app.user_id}, payment=payments[0] if payments else None)
+    for h in data["history"]:
+        actor = actors.get(h["changedBy"])
+        h["changedByName"] = actor.name if actor else None
+    data["payments"] = [map_admin_payment(p) for p in payments]
+    data["notes"] = [map_audit(n, actors.get(n.admin_user_id)) for n in notes]
+    data["referrer"] = map_user(referrer) if referrer else None
+    data["updatedAt"] = app.updated_at
+    return {"application": data}
+
+
+@router.post("/admin/applications/{application_id}/notes")
+def admin_application_add_note(
+    application_id: int,
+    payload: AdminNoteIn,
+    admin_id: int = Depends(current_admin_user_id),
+    db: Session = Depends(db_dep),
+):
+    try:
+        AdminService(db).add_application_note(admin_id, application_id, payload.text)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"ok": True}
+
+
+@router.get("/admin/users/{user_id}")
+def admin_user_detail(
+    user_id: int,
+    _admin_id: int = Depends(current_admin_user_id),
+    db: Session = Depends(db_dep),
+):
+    user = UserRepository(db).by_id(user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="Аккаунт не найден")
+    app_svc = ApplicationService(db)
+    apps = app_svc.my_applications(user_id)
+    payments = PaymentService(db).latest_map([a.id for a in apps])
+    referral = ReferralService(db).summary(user_id)
+    counts = AdminRepository(db).user_app_counts([user_id]).get(user_id, {"count": 0, "spent": 0})
+    return {
+        "user": {**map_user(user), "applicationsCount": counts["count"], "spent": counts["spent"]},
+        "applications": [map_application(a, {}, payment=payments.get(a.id)) for a in apps],
+        "referral": {
+            "invitedCount": referral["invitedCount"],
+            "frozenAmount": referral["frozenAmount"],
+            "availableAmount": referral["availableAmount"],
+            "pendingWithdrawAmount": referral["pendingWithdrawAmount"],
+            "withdrawnAmount": referral["withdrawnAmount"],
+            "withdrawalRequests": referral["withdrawalRequests"],
+        },
+    }
+
+
+@router.post("/admin/users/{user_id}/logout-all")
+def admin_user_logout_all(
+    user_id: int,
+    admin_id: int = Depends(current_admin_user_id),
+    db: Session = Depends(db_dep),
+):
+    if user_id == admin_id:
+        raise HTTPException(status_code=400, detail="Свои сессии завершайте в личном кабинете")
+    try:
+        AdminService(db).logout_user_everywhere(admin_id, user_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"ok": True}
+
+
+@router.patch("/admin/users/{user_id}/email-verified")
+def admin_user_email_verified(
+    user_id: int,
+    payload: AdminEmailVerifiedIn,
+    admin_id: int = Depends(current_admin_user_id),
+    db: Session = Depends(db_dep),
+):
+    try:
+        user = AdminService(db).set_email_verified(admin_id, user_id, payload.verified)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"user": map_user(user)}
+
+
+@router.get("/admin/payments")
+def admin_payments(
+    q: str | None = None,
+    status: str | None = None,
+    page: int = 1,
+    pageSize: int = 20,
+    _admin_id: int = Depends(current_admin_user_id),
+    db: Session = Depends(db_dep),
+):
+    page = max(1, page)
+    page_size = min(100, max(1, pageSize))
+    rows, total = AdminService(db).list_payments(q, status, page, page_size)
+    users = _users_by_ids(db, [r.user_id for r in rows])
+    return {
+        "payments": [map_admin_payment(r, users.get(r.user_id)) for r in rows],
+        "pagination": paginate(total, page, page_size),
+    }
+
+
+@router.get("/admin/audit")
+def admin_audit(
+    q: str | None = None,
+    entity: str | None = None,
+    page: int = 1,
+    pageSize: int = 30,
+    _admin_id: int = Depends(current_admin_user_id),
+    db: Session = Depends(db_dep),
+):
+    page = max(1, page)
+    page_size = min(100, max(1, pageSize))
+    rows, total = AdminService(db).list_audit(q, entity, page, page_size)
+    admins = _users_by_ids(db, [r.admin_user_id for r in rows])
+    return {
+        "items": [map_audit(r, admins.get(r.admin_user_id)) for r in rows],
+        "pagination": paginate(total, page, page_size),
+    }
+
+
+def _csv_response(filename: str, header: list[str], rows) -> StreamingResponse:
+    import csv
+    import io
+
+    def generate():
+        buf = io.StringIO()
+        writer = csv.writer(buf, delimiter=";")
+        buf.write("\ufeff")  # BOM — чтобы Excel открыл кириллицу
+        writer.writerow(header)
+        yield buf.getvalue()
+        for row in rows:
+            buf.seek(0)
+            buf.truncate()
+            # Защита от CSV-инъекций: значения, похожие на формулы, экранируем апострофом.
+            writer.writerow(
+                [("'" + v) if isinstance(v, str) and v[:1] in ("=", "+", "-", "@") else v for v in row]
+            )
+            yield buf.getvalue()
+
+    return StreamingResponse(
+        generate(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+def _fmt_dt(value) -> str:
+    return value.strftime("%Y-%m-%d %H:%M") if value else ""
+
+
+@router.get("/admin/export/applications.csv")
+def admin_export_applications(
+    q: str | None = None,
+    status: str | None = None,
+    tariff: str | None = None,
+    promo: str | None = None,
+    dateFrom: str | None = None,
+    dateTo: str | None = None,
+    sort: str | None = None,
+    admin_id: int = Depends(current_admin_user_id),
+    db: Session = Depends(db_dep),
+):
+    svc = AdminService(db)
+    apps, _total = svc.list_admin_applications(
+        q, status, tariff, promo, parse_admin_date(dateFrom, "T00:00:00"), parse_admin_date(dateTo, "T23:59:59"),
+        1, 10000, sort=sort,
+    )
+    users = _users_by_ids(db, [a.user_id for a in apps])
+    payments = PaymentService(db).latest_map([a.id for a in apps])
+    AdminRepository(db).log_action(admin_id, "export_applications", "export", None, {"rows": len(apps)})
+    db.commit()
+
+    def rows():
+        for a in apps:
+            u = users.get(a.user_id)
+            p = payments.get(a.id)
+            yield [
+                a.id, _fmt_dt(a.created_at), a.status, a.tariff, a.months, a.total_price, a.promo_code or "",
+                "да" if p and p.paid_at and not p.refunded_at else "нет",
+                u.name if u else "", u.email if u else "", u.phone if u else "",
+                a.socials or "", a.institution or "", a.course or "", a.direction or "",
+                _fmt_dt(a.activated_at), _fmt_dt(a.ends_at),
+            ]
+
+    header = [
+        "ID", "Создана", "Статус", "Тариф", "Недель", "Сумма, ₽", "Промокод", "Оплачено",
+        "Имя", "Email", "Телефон", "Соцсети", "Учебное заведение", "Курс", "Направление",
+        "Начало практики", "Конец практики",
+    ]
+    return _csv_response("applications.csv", header, rows())
+
+
+@router.get("/admin/export/users.csv")
+def admin_export_users(
+    q: str | None = None,
+    role: str | None = None,
+    verified: str | None = None,
+    admin_id: int = Depends(current_admin_user_id),
+    db: Session = Depends(db_dep),
+):
+    users, _total = AdminService(db).list_users(q, role, 1, 50000, verified=verified)
+    counts = AdminRepository(db).user_app_counts([u.id for u in users])
+    AdminRepository(db).log_action(admin_id, "export_users", "export", None, {"rows": len(users)})
+    db.commit()
+    header = ["ID", "Создан", "Имя", "Email", "Телефон", "Роль", "Email подтверждён", "Промокод", "Заявок", "Оплачено, ₽"]
+    rows = (
+        [
+            u.id, _fmt_dt(u.created_at), u.name, u.email, u.phone or "", u.role,
+            "да" if u.email_verified else "нет", u.referral_code or "",
+            counts.get(u.id, {}).get("count", 0), counts.get(u.id, {}).get("spent", 0),
+        ]
+        for u in users
+    )
+    return _csv_response("users.csv", header, rows)

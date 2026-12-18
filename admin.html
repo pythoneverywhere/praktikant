@@ -4,103 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#0d0c0a">
+  <meta name="robots" content="noindex, nofollow">
   <script src="theme.js?v=20261110"></script>
   <title>Админ-панель — Практика Онлайн</title>
   <link rel="icon" type="image/png" href="./immages/Логотип.png">
   <link rel="preload" href="./fonts/inter-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="site.css?v=20261206b">
-  <style>
-    /* Админ-панель — DESIGN.md 1.9. Общие компоненты: site.css. */
-    .tabs-row { margin-bottom: 24px; }
-
-    /* Поля и кнопки, которые админка строит в JS (без классов .btn/.field) */
-    .admin input, .admin select, .admin textarea {
-      width: 100%; min-height: 36px; padding: 8px 10px; min-width: 0;
-      border: 1px solid rgba(var(--tint), 0.12); border-radius: var(--r-btn);
-      background: rgba(var(--tint), 0.03); color: var(--text);
-      font: inherit; font-size: 14px; line-height: 18px; outline: none;
-      transition: border-color 0.15s ease, box-shadow 0.15s ease;
-    }
-    html[data-theme="light"] .admin input, html[data-theme="light"] .admin select, html[data-theme="light"] .admin textarea { background-color: var(--surface); }
-    .admin input::placeholder { color: var(--muted); opacity: 0.6; }
-    .admin input:hover, .admin select:hover, .admin textarea:hover { border-color: var(--line-strong); }
-    .admin input:focus, .admin select:focus, .admin textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--brand-soft); }
-    .admin select {
-      appearance: none; -webkit-appearance: none; padding-right: 30px; cursor: pointer;
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b9ab8f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-      background-repeat: no-repeat; background-position: right 10px center; background-size: 14px;
-    }
-    .admin select option { background: var(--surface); color: var(--text); }
-    .admin input[type="date"] { color-scheme: inherit; }
-    .date-filter { display: flex; align-items: center; gap: 6px; min-width: 0; }
-    .date-filter span { font-size: 13px; color: var(--muted); flex-shrink: 0; }
-    .date-filter input { flex: 1; min-width: 0; width: 100%; }
-    .admin button:not(.seg-btn) {
-      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-      min-height: 36px; padding: 8px 12px; border: 0; border-radius: var(--r-btn); cursor: pointer; white-space: nowrap;
-      font: inherit; font-size: 14px; line-height: 16px; font-weight: 500; letter-spacing: 0.2px;
-      color: var(--text); background: linear-gradient(rgba(var(--tint), 0.03), rgba(var(--tint), 0.1));
-      box-shadow: inset 0 1px 0 rgba(var(--tint), 0.05), 0 0 0 1px var(--line-strong), inset 0 -1px 0 rgba(0, 0, 0, 0.2);
-    }
-    .admin button:not(.seg-btn):hover { box-shadow: inset 0 1px 0 rgba(var(--tint), 0.05), 0 0 0 1px var(--accent), inset 0 -1px 0 rgba(0, 0, 0, 0.2); }
-    .admin button.primary, .admin .toolbar button {
-      color: var(--on-brand); background: var(--brand);
-      box-shadow: 0 0 0 2px var(--btn-ring), 0 0 14px rgba(207, 167, 74, 0.25), inset 0 -1px 0.4px rgba(0, 0, 0, 0.2), inset 0 1px 0.4px rgba(255, 255, 255, 0.55);
-    }
-    .admin button.primary:hover, .admin .toolbar button:hover { background: var(--brand-hover); box-shadow: 0 0 0 2px var(--btn-ring), 0 0 14px rgba(207, 167, 74, 0.25), inset 0 1px 0.4px rgba(255, 255, 255, 0.55); }
-    .admin button.danger { color: var(--err-text); background: var(--err-soft); box-shadow: 0 0 0 1px color-mix(in srgb, var(--err) 55%, transparent); }
-    .admin button.danger:hover { box-shadow: 0 0 0 1px var(--err); }
-    .admin button[disabled] { opacity: 0.3; cursor: not-allowed; }
-
-    /* Фильтры */
-    .toolbar {
-      display: grid; grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax(0, 1.12fr)) repeat(2, minmax(0, 1.15fr)) minmax(0, 0.8fr) auto; gap: 8px; margin-bottom: 16px; padding: 12px;
-      border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--card-bg); box-shadow: inset 0 1px 0 var(--hl);
-    }
-    .toolbar.short { grid-template-columns: 2fr repeat(2, minmax(0, 1fr)) auto; }
-    .toolbar input, .toolbar select, .toolbar button { min-height: 40px; }
-
-    .panel { display: none; }
-    .panel.active { display: block; }
-    .state { display: none; margin-bottom: 16px; padding: 12px 14px; border-radius: var(--r-btn); font-size: 14px; line-height: 1.5; border: 1px solid transparent; }
-    .state.ok { color: var(--ok-text); background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
-    .state.err { color: var(--err-text); background: var(--err-soft); border-color: color-mix(in srgb, var(--err) 40%, transparent); }
-
-    /* Карточки записей */
-    .list { display: grid; gap: 16px; }
-    .item { min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--card-bg); box-shadow: inset 0 1px 0 var(--hl); }
-    .row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
-    .cell { min-width: 0; padding: 14px; border-radius: var(--r-card); background: rgba(var(--tint), 0.02); border: 1px solid rgba(var(--tint), 0.08); }
-    .cell input, .cell select { margin-bottom: 2px; }
-    .label { margin-bottom: 4px; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.02em; color: var(--muted); }
-    .value { font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-    .bottom { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(var(--tint), 0.08); }
-    .bottom > .value { color: var(--muted); font-size: 13px; }
-    .mini-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    .mini-actions select, .mini-actions input { width: auto; min-width: 160px; }
-    .user-actions { display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(var(--tint), 0.08); }
-    .user-actions.active { display: grid; gap: 8px; }
-
-    .pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
-    .pagination > .value { color: var(--muted); }
-    .pager-buttons { display: flex; gap: 8px; align-items: center; }
-
-    @media (max-width: 1063px) {
-      .toolbar, .toolbar.short { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .toolbar > :first-child { grid-column: 1 / -1; }
-      .toolbar button { grid-column: 1 / -1; }
-      .row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-    @media (max-width: 639px) {
-      .tabs-row .seg { display: grid; grid-template-columns: 1fr 1fr; width: 100%; border-radius: 24px; }
-      .tabs-row .seg-btn { white-space: normal; text-align: center; line-height: 1.2; padding: 6px 8px; }
-      .toolbar, .toolbar.short { grid-template-columns: 1fr; }
-      .row { grid-template-columns: 1fr; }
-      .item { padding: 16px; }
-      .mini-actions { width: 100%; }
-      .mini-actions > * { flex: 1 1 100%; width: 100%; }
-    }
-  </style>
+  <link rel="stylesheet" href="admin.css?v=20261218">
   <link rel="stylesheet" href="theme.css?v=20261110">
   <link rel="stylesheet" href="motion.css?v=20261110">
   <link rel="stylesheet" href="notifications.css?v=20261130">
@@ -108,6 +18,27 @@
   <script src="motion.js?v=20261110" defer></script>
 </head>
 <body class="page">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></symbol>
+      <symbol id="i-doc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></symbol>
+      <symbol id="i-card" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6.5 15h4"/></symbol>
+      <symbol id="i-wallet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V5.5A1.5 1.5 0 0 0 17.5 4h-12A2.5 2.5 0 0 0 3 6.5v11A2.5 2.5 0 0 0 5.5 20h14a1.5 1.5 0 0 0 1.5-1.5v-10A1.5 1.5 0 0 0 19.5 7H5.5A2.5 2.5 0 0 1 3 4.5"/><circle cx="16.5" cy="13.5" r="1.2"/></symbol>
+      <symbol id="i-tag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></symbol>
+      <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+      <symbol id="i-dl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></symbol>
+      <symbol id="i-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+      <symbol id="i-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></symbol>
+      <symbol id="i-ruble" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 20V4h6a4 4 0 0 1 0 8H6M6 16h8"/></symbol>
+      <symbol id="i-empty" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5.5 5h13L21 13v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z"/></symbol>
+    </defs>
+  </svg>
+
   <header>
     <nav class="navbar" aria-label="Навигация админ-панели">
       <a class="brand" href="index.html" aria-label="Практикант Ру — на главную">
@@ -125,143 +56,234 @@
       </div>
     </nav>
   </header>
-  <main class="page-main admin">
-    <div class="page-head">
-      <span class="eyebrow">Администрирование</span>
-      <h1 class="page-title">Админ-панель</h1>
-      <p class="page-sub">Заявки на практику, аккаунты, выводы средств и промокоды</p>
+
+  <main class="page-main admin-main">
+    <div class="admin-shell">
+      <nav class="side" aria-label="Разделы админ-панели">
+        <div class="side-title">Админ-панель</div>
+        <a class="side-link" href="#overview" data-view="overview"><svg><use href="#i-home"/></svg>Обзор</a>
+        <a class="side-link" href="#applications" data-view="applications"><svg><use href="#i-doc"/></svg>Заявки<span class="count" id="cntApps"></span></a>
+        <a class="side-link" href="#users" data-view="users"><svg><use href="#i-users"/></svg>Пользователи</a>
+        <a class="side-link" href="#payments" data-view="payments"><svg><use href="#i-card"/></svg>Платежи<span class="count" id="cntPayments"></span></a>
+        <a class="side-link" href="#withdrawals" data-view="withdrawals"><svg><use href="#i-wallet"/></svg>Выводы<span class="count" id="cntWithdrawals"></span></a>
+        <a class="side-link" href="#promocodes" data-view="promocodes"><svg><use href="#i-tag"/></svg>Промокоды</a>
+        <div class="side-sep"></div>
+        <a class="side-link" href="#audit" data-view="audit"><svg><use href="#i-list"/></svg>Журнал действий</a>
+        <div class="side-sep"></div>
+        <div class="side-me" id="sideMe"></div>
+      </nav>
+
+      <div class="views">
+        <!-- ========== ОБЗОР ========== -->
+        <section class="view" id="view-overview" aria-labelledby="h-overview">
+          <div class="view-head">
+            <div>
+              <h1 id="h-overview">Обзор</h1>
+              <p id="ovUpdated">Сводка по заявкам, оплатам и пользователям</p>
+            </div>
+            <div class="view-actions">
+              <div class="seg period" role="tablist" aria-label="Период">
+                <button class="seg-btn" type="button" data-period="7">7 дней</button>
+                <button class="seg-btn active" type="button" data-period="30">30 дней</button>
+                <button class="seg-btn" type="button" data-period="90">90 дней</button>
+                <button class="seg-btn" type="button" data-period="0">Всё время</button>
+              </div>
+              <button class="btn btn--dark btn--icon" type="button" id="ovRefresh" aria-label="Обновить" title="Обновить"><svg><use href="#i-refresh"/></svg></button>
+            </div>
+          </div>
+
+          <div class="attention" id="attention"></div>
+          <div class="kpis" id="kpis"></div>
+
+          <div class="dash-grid">
+            <div class="dash-col">
+            <div class="panel-card" id="chartCard">
+              <div class="panel-head">
+                <div>
+                  <h2 id="chartTitle">Выручка по дням</h2>
+                  <div class="panel-sub" id="chartSub">Оплаты через ЮKassa за вычетом возвратов</div>
+                </div>
+                <div class="view-actions">
+                  <div class="seg" role="tablist" aria-label="Показатель">
+                    <button class="seg-btn active" type="button" data-metric="revenue">Выручка</button>
+                    <button class="seg-btn" type="button" data-metric="applications">Заявки</button>
+                    <button class="seg-btn" type="button" data-metric="users">Регистрации</button>
+                  </div>
+                  <button class="btn btn--dark btn--sm" type="button" id="chartTableBtn">Таблица</button>
+                </div>
+              </div>
+              <div class="chart" id="chart"></div>
+              <div class="chart-table" id="chartTable"></div>
+            </div>
+            <div class="panel-card">
+              <div class="panel-head"><h2>Тарифы</h2><span class="panel-sub" id="tariffSub">за период</span></div>
+              <div class="hbars" id="tariffBars"></div>
+            </div>
+            </div>
+            <div class="dash-col">
+            <div class="panel-card">
+              <div class="panel-head"><h2>Заявки по статусам</h2><span class="panel-sub">всё время</span></div>
+              <div class="status-list" id="statusList"></div>
+              <div class="mini-kv" id="miniKv"></div>
+            </div>
+            <div class="panel-card">
+              <div class="panel-head"><h2>Ждут подтверждения</h2><a class="link-gold" href="#applications" data-goto-status="Ждёт подтверждения" style="font-size:14px">Все →</a></div>
+              <div class="recent" id="recentWaiting"></div>
+            </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========== ЗАЯВКИ ========== -->
+        <section class="view" id="view-applications" aria-labelledby="h-apps">
+          <div class="view-head">
+            <div><h1 id="h-apps">Заявки на практику</h1><p>Нажмите на строку, чтобы открыть заявку</p></div>
+            <div class="view-actions">
+              <button class="btn btn--dark" type="button" id="appsExport"><svg><use href="#i-dl"/></svg>Выгрузить CSV</button>
+            </div>
+          </div>
+          <div class="filters">
+            <label class="search"><svg><use href="#i-search"/></svg><input class="inp" id="aQ" type="search" placeholder="Имя, email, телефон, соцсети, № заявки" autocomplete="off"><kbd>/</kbd></label>
+            <select class="sel" id="aTariff" aria-label="Тариф">
+              <option value="">Все тарифы</option><option value="Старт">Старт</option><option value="PRO">PRO</option><option value="Эксперт">Эксперт</option>
+            </select>
+            <select class="sel" id="aPromo" aria-label="Промокод">
+              <option value="">Промокод: все</option><option value="with">С промокодом</option><option value="without">Без промокода</option>
+            </select>
+            <select class="sel" id="aSort" aria-label="Сортировка">
+              <option value="">Сначала новые</option><option value="old">Сначала старые</option><option value="updated">Недавно изменённые</option><option value="price_desc">Дороже</option><option value="price_asc">Дешевле</option>
+            </select>
+            <div class="date-pair">
+              <input class="inp" id="aFrom" type="date" aria-label="Созданы с" title="Созданы с">
+              <input class="inp" id="aTo" type="date" aria-label="Созданы по" title="Созданы по">
+            </div>
+          </div>
+          <div class="chips" id="aChips"></div>
+          <div class="table-card">
+            <div class="table-wrap"><table class="dt" id="aTable"></table></div>
+            <div class="table-foot" id="aFoot"></div>
+          </div>
+        </section>
+
+        <!-- ========== ПОЛЬЗОВАТЕЛИ ========== -->
+        <section class="view" id="view-users" aria-labelledby="h-users">
+          <div class="view-head">
+            <div><h1 id="h-users">Пользователи</h1><p>Аккаунты, роли, заявки и реферальные начисления</p></div>
+            <div class="view-actions"><button class="btn btn--dark" type="button" id="usersExport"><svg><use href="#i-dl"/></svg>Выгрузить CSV</button></div>
+          </div>
+          <div class="filters">
+            <label class="search"><svg><use href="#i-search"/></svg><input class="inp" id="uQ" type="search" placeholder="Имя, email, телефон, промокод, ID" autocomplete="off"><kbd>/</kbd></label>
+            <select class="sel" id="uRole" aria-label="Роль"><option value="">Все роли</option><option value="user">Пользователи</option><option value="admin">Администраторы</option></select>
+            <select class="sel" id="uVerified" aria-label="Email"><option value="">Email: все</option><option value="yes">Подтверждён</option><option value="no">Не подтверждён</option></select>
+            <select class="sel" id="uSort" aria-label="Сортировка"><option value="">Сначала новые</option><option value="old">Сначала старые</option><option value="name">По имени</option></select>
+          </div>
+          <div class="table-card">
+            <div class="table-wrap"><table class="dt" id="uTable"></table></div>
+            <div class="table-foot" id="uFoot"></div>
+          </div>
+        </section>
+
+        <!-- ========== ПЛАТЕЖИ ========== -->
+        <section class="view" id="view-payments" aria-labelledby="h-pay">
+          <div class="view-head"><div><h1 id="h-pay">Платежи</h1><p>Все попытки оплаты через ЮKassa, возвраты и ошибки</p></div></div>
+          <div class="filters">
+            <label class="search"><svg><use href="#i-search"/></svg><input class="inp" id="pyQ" type="search" placeholder="Клиент, № заявки, ID платежа ЮKassa" autocomplete="off"><kbd>/</kbd></label>
+          </div>
+          <div class="chips" id="pyChips">
+            <button class="chip active" type="button" data-v="">Все</button>
+            <button class="chip" type="button" data-v="paid">Оплачены</button>
+            <button class="chip" type="button" data-v="pending">Ожидают</button>
+            <button class="chip" type="button" data-v="refund">Возвраты</button>
+            <button class="chip" type="button" data-v="failed">Отменены / ошибка</button>
+            <button class="chip" type="button" data-v="problem">С ошибками</button>
+          </div>
+          <div class="table-card">
+            <div class="table-wrap"><table class="dt" id="pyTable"></table></div>
+            <div class="table-foot" id="pyFoot"></div>
+          </div>
+        </section>
+
+        <!-- ========== ВЫВОДЫ ========== -->
+        <section class="view" id="view-withdrawals" aria-labelledby="h-wd">
+          <div class="view-head"><div><h1 id="h-wd">Заявки на вывод</h1><p>Реферальные выплаты по СБП</p></div></div>
+          <div class="filters">
+            <label class="search"><svg><use href="#i-search"/></svg><input class="inp" id="wQ" type="search" placeholder="Имя, email, телефон, получатель" autocomplete="off"><kbd>/</kbd></label>
+          </div>
+          <div class="chips" id="wChips">
+            <button class="chip active" type="button" data-v="pending">Ожидают</button>
+            <button class="chip" type="button" data-v="approved">Выплачены</button>
+            <button class="chip" type="button" data-v="rejected">Отклонены</button>
+            <button class="chip" type="button" data-v="">Все</button>
+          </div>
+          <div class="table-card">
+            <div class="table-wrap"><table class="dt" id="wTable"></table></div>
+            <div class="table-foot" id="wFoot"></div>
+          </div>
+        </section>
+
+        <!-- ========== ПРОМОКОДЫ ========== -->
+        <section class="view" id="view-promocodes" aria-labelledby="h-pc">
+          <div class="view-head"><div><h1 id="h-pc">Промокоды</h1><p>Реферальные коды пользователей: применения, выручка, начисления</p></div></div>
+          <div class="filters">
+            <label class="search"><svg><use href="#i-search"/></svg><input class="inp" id="pcQ" type="search" placeholder="Код, владелец, email, телефон" autocomplete="off"><kbd>/</kbd></label>
+          </div>
+          <div class="chips" id="pcChips">
+            <button class="chip active" type="button" data-v="">Все</button>
+            <button class="chip" type="button" data-v="active">Активные</button>
+            <button class="chip" type="button" data-v="frozen">Замороженные</button>
+          </div>
+          <div class="table-card">
+            <div class="table-wrap"><table class="dt" id="pcTable"></table></div>
+            <div class="table-foot" id="pcFoot"></div>
+          </div>
+        </section>
+
+        <!-- ========== ЖУРНАЛ ========== -->
+        <section class="view" id="view-audit" aria-labelledby="h-audit">
+          <div class="view-head"><div><h1 id="h-audit">Журнал действий</h1><p>Кто из администраторов что менял</p></div></div>
+          <div class="filters">
+            <label class="search"><svg><use href="#i-search"/></svg><input class="inp" id="lgQ" type="search" placeholder="Администратор, действие, ID записи" autocomplete="off"><kbd>/</kbd></label>
+            <select class="sel" id="lgEntity" aria-label="Тип записи">
+              <option value="">Все записи</option><option value="application">Заявки</option><option value="user">Пользователи</option>
+              <option value="withdrawal_request">Выводы</option><option value="promocode">Промокоды</option><option value="export">Выгрузки</option>
+            </select>
+          </div>
+          <div class="table-card">
+            <div class="table-wrap"><table class="dt" id="lgTable"></table></div>
+            <div class="table-foot" id="lgFoot"></div>
+          </div>
+        </section>
+      </div>
     </div>
-
-    <div class="tabs-row">
-      <div class="seg tabs" role="tablist" aria-label="Разделы">
-        <button class="tab-btn seg-btn active" type="button" data-tab="practiceTab">Заявки практики</button>
-        <button class="tab-btn seg-btn" type="button" data-tab="accountsTab">Аккаунты</button>
-        <button class="tab-btn seg-btn" type="button" data-tab="withdrawalsTab">Заявки на вывод</button>
-        <button class="tab-btn seg-btn" type="button" data-tab="promocodesTab">Промокоды</button>
-      </div>
-    </div>
-
-    <div id="ok" class="state ok"></div>
-    <div id="err" class="state err"></div>
-
-    <section id="practiceTab" class="panel active">
-      <div class="toolbar">
-        <input id="pSearchInput" type="text" placeholder="Поиск: имя, телефон, email, соцсети...">
-        <select id="pStatusFilter">
-          <option value="">Все статусы</option>
-          <option value="Ожидает оплаты">Ожидает оплаты</option>
-          <option value="Не оплачена">Не оплачена</option>
-          <option value="Ждёт подтверждения">Ждёт подтверждения</option>
-          <option value="Отклонена">Отклонена</option>
-          <option value="Активна">Активна</option>
-          <option value="Завершена">Завершена</option>
-        </select>
-        <select id="pTariffFilter">
-          <option value="">Все тарифы</option>
-          <option value="Старт">Старт</option>
-          <option value="PRO">PRO</option>
-          <option value="Эксперт">Эксперт</option>
-        </select>
-        <select id="pPromoFilter">
-          <option value="">Промокод: все</option>
-          <option value="with">Только с промокодом</option>
-          <option value="without">Без промокода</option>
-        </select>
-        <label class="date-filter"><span>с</span><input id="pDateFromFilter" type="date" title="Заявки созданы с" aria-label="Заявки созданы с"></label>
-        <label class="date-filter"><span>по</span><input id="pDateToFilter" type="date" title="Заявки созданы по" aria-label="Заявки созданы по"></label>
-        <select id="pPageSizeFilter">
-          <option value="10" selected>10 / стр</option>
-          <option value="20">20 / стр</option>
-          <option value="50">50 / стр</option>
-        </select>
-        <button id="pApplyFiltersBtn" type="button">Применить</button>
-      </div>
-      <div class="list" id="practiceList"></div>
-      <div class="pagination">
-        <div id="pPaginationInfo" class="value">Страница 1</div>
-        <div class="pager-buttons">
-          <button id="pPrevPageBtn" type="button">Назад</button>
-          <button id="pNextPageBtn" type="button">Вперёд</button>
-        </div>
-      </div>
-    </section>
-
-    <section id="accountsTab" class="panel">
-      <div class="toolbar short">
-        <input id="uSearchInput" type="text" placeholder="Поиск: имя, email, телефон, промокод...">
-        <select id="uRoleFilter">
-          <option value="">Все роли</option>
-          <option value="user">user</option>
-          <option value="admin">admin</option>
-        </select>
-        <select id="uPageSizeFilter">
-          <option value="10" selected>10 / стр</option>
-          <option value="20">20 / стр</option>
-          <option value="50">50 / стр</option>
-        </select>
-        <button id="uApplyFiltersBtn" type="button">Применить</button>
-      </div>
-      <div class="list" id="usersList"></div>
-      <div class="pagination">
-        <div id="uPaginationInfo" class="value">Страница 1</div>
-        <div class="pager-buttons">
-          <button id="uPrevPageBtn" type="button">Назад</button>
-          <button id="uNextPageBtn" type="button">Вперёд</button>
-        </div>
-      </div>
-    </section>
-
-    <section id="withdrawalsTab" class="panel">
-      <div class="toolbar short">
-        <input id="wSearchInput" type="text" placeholder="Поиск: пользователь, email, телефон, СБП...">
-        <select id="wStatusFilter">
-          <option value="">Все статусы</option>
-          <option value="pending">pending</option>
-          <option value="approved">approved</option>
-          <option value="rejected">rejected</option>
-        </select>
-        <select id="wPageSizeFilter">
-          <option value="10" selected>10 / стр</option>
-          <option value="20">20 / стр</option>
-          <option value="50">50 / стр</option>
-        </select>
-        <button id="wApplyFiltersBtn" type="button">Применить</button>
-      </div>
-      <div class="list" id="withdrawalsList"></div>
-      <div class="pagination">
-        <div id="wPaginationInfo" class="value">Страница 1</div>
-        <div class="pager-buttons">
-          <button id="wPrevPageBtn" type="button">Назад</button>
-          <button id="wNextPageBtn" type="button">Вперёд</button>
-        </div>
-      </div>
-    </section>
-
-    <section id="promocodesTab" class="panel">
-      <div class="toolbar short">
-        <input id="pcSearchInput" type="text" placeholder="Поиск: промокод, владелец, email, телефон...">
-        <select id="pcFrozenFilter">
-          <option value="">Статус: все</option>
-          <option value="active">Только активные</option>
-          <option value="frozen">Только замороженные</option>
-        </select>
-        <select id="pcPageSizeFilter">
-          <option value="10" selected>10 / стр</option>
-          <option value="20">20 / стр</option>
-          <option value="50">50 / стр</option>
-        </select>
-        <button id="pcApplyFiltersBtn" type="button">Применить</button>
-      </div>
-      <div class="list" id="promocodesList"></div>
-      <div class="pagination">
-        <div id="pcPaginationInfo" class="value">Страница 1</div>
-        <div class="pager-buttons">
-          <button id="pcPrevPageBtn" type="button">Назад</button>
-          <button id="pcNextPageBtn" type="button">Вперёд</button>
-        </div>
-      </div>
-    </section>
   </main>
+
+  <div class="drawer-bg" id="drawerBg"></div>
+  <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" aria-hidden="true">
+    <div class="drawer-head">
+      <div style="min-width:0">
+        <span class="eyebrow" id="drawerEyebrow"></span>
+        <h2 id="drawerTitle"></h2>
+        <div class="head-meta" id="drawerMeta"></div>
+      </div>
+      <button class="close-x" type="button" id="drawerClose" aria-label="Закрыть"><svg><use href="#i-x"/></svg></button>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+    <div class="drawer-foot" id="drawerFoot" hidden></div>
+  </aside>
+
+  <div class="modal-bg" id="modalBg">
+    <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="modalTitle">
+      <h3 id="modalTitle"></h3>
+      <p id="modalText"></p>
+      <textarea class="inp" id="modalInput" hidden></textarea>
+      <div class="modal-actions">
+        <button class="btn btn--dark" type="button" id="modalCancel">Отмена</button>
+        <button class="btn btn--gold" type="button" id="modalOk">ОК</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
 
   <footer class="footer-mini">
     <div class="footer-legal">
@@ -271,597 +293,6 @@
   </footer>
 
   <script src="auth.js?v=20261217"></script>
-  <script>
-    const STATUSES = ["Ожидает оплаты", "Не оплачена", "Ждёт подтверждения", "Отклонена", "Активна", "Завершена"];
-
-    function paymentLabel(p) {
-      if (!p) return "Оплата: —";
-      if (p.refunded) return `Оплата: возврат ${formatMoney(p.amount)}`;
-      if (p.paid) return `Оплачено: ${formatMoney(p.amount)}`;
-      const labels = { creating: "создаётся", pending: "ждём оплату", waiting_for_capture: "ждём списания", canceled: "отменена", error: "ошибка" };
-      return `Оплата: не оплачено (${labels[p.status] || p.status})`;
-    }
-
-    const okEl = document.getElementById("ok");
-    const errEl = document.getElementById("err");
-
-    const practiceState = { page: 1, filters: { q: "", status: "", tariff: "", promo: "", dateFrom: "", dateTo: "", pageSize: 10 }, pagination: null };
-    const usersState = { page: 1, filters: { q: "", role: "", pageSize: 10 }, pagination: null };
-    const withdrawalsState = { page: 1, filters: { q: "", status: "", pageSize: 10 }, pagination: null };
-    const promoState = { page: 1, filters: { q: "", frozen: "", pageSize: 10 }, pagination: null };
-
-    function show(type, text) {
-      okEl.style.display = "none";
-      errEl.style.display = "none";
-      const el = type === "ok" ? okEl : errEl;
-      el.textContent = text;
-      el.style.display = "block";
-    }
-
-    function formatDate(value) {
-      if (!value) return "—";
-      const d = new Date(value);
-      return Number.isNaN(d.getTime()) ? value : d.toLocaleString("ru-RU");
-    }
-
-    function formatMoney(value) {
-      return `${Number(value || 0).toLocaleString("ru-RU")} ₽`;
-    }
-
-    function escapeHtml(value) {
-      return String(value ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
-    }
-
-    function formatUserAction(action) {
-      const map = {
-        profile_updated: "Обновил профиль",
-        password_changed: "Сменил пароль",
-        application_created: "Создал заявку на подписку",
-        referral_code_created: "Создал промокод",
-        referral_card_bound: "Заполнил реквизиты СБП",
-        referral_withdraw_requested: "Создал заявку на вывод",
-        admin_updated_account: "Админ изменил данные аккаунта",
-      };
-      return map[action] || action || "Действие";
-    }
-
-    function actionMetaText(meta) {
-      if (!meta || typeof meta !== "object") return "";
-      const parts = [];
-      if (meta.tariff) parts.push(`тариф: ${meta.tariff}`);
-      if (meta.weeks) parts.push(`срок: ${meta.weeks} нед.`);
-      if (meta.totalPrice) parts.push(`сумма: ${formatMoney(meta.totalPrice)}`);
-      if (meta.promoCode) parts.push(`промокод: ${meta.promoCode}`);
-      if (meta.requestedAmount) parts.push(`вывод: ${formatMoney(meta.requestedAmount)}`);
-      if (meta.sbpNumber) parts.push(`СБП: ${meta.sbpNumber}`);
-      if (meta.changes && typeof meta.changes === "object") {
-        const fields = Object.keys(meta.changes);
-        if (fields.length) parts.push(`изменено: ${fields.join(", ")}`);
-      }
-      return parts.join(", ");
-    }
-
-    function freezeBadge(row) {
-      if (!row.isFrozen) return '<span class="value">Активен</span>';
-      const by = row.frozenBy?.name ? `, заморозил: ${escapeHtml(row.frozenBy.name)}` : "";
-      const note = row.freezeNote ? ` (${escapeHtml(row.freezeNote)})` : "";
-      return `<span class="value" style="color:var(--err-text);">Заморожен${by}${note}</span>`;
-    }
-
-    function updatePager(prefix, pagination) {
-      const page = pagination?.page || 1;
-      const totalPages = pagination?.totalPages || 1;
-      const total = pagination?.total || 0;
-      document.getElementById(`${prefix}PaginationInfo`).textContent = `Страница ${page} из ${totalPages} • Всего: ${total}`;
-      document.getElementById(`${prefix}PrevPageBtn`).disabled = page <= 1;
-      document.getElementById(`${prefix}NextPageBtn`).disabled = page >= totalPages;
-    }
-
-    function bindTabs() {
-      document.querySelectorAll(".tab-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const tab = btn.dataset.tab;
-          document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
-          document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
-          btn.classList.add("active");
-          document.getElementById(tab).classList.add("active");
-        });
-      });
-    }
-
-    document.addEventListener('notifications:new', () => { loadPractice(); });
-
-    async function loadPractice() {
-      const result = await Auth.getAdminApplications({ ...practiceState.filters, page: practiceState.page });
-      if (!result.ok) { show("err", result.error); return; }
-      const listEl = document.getElementById("practiceList");
-      const items = result.applications || [];
-      if (!items.length) {
-        listEl.innerHTML = '<div class="item"><div class="value">Заявок пока нет.</div></div>';
-      } else {
-        listEl.innerHTML = items.map((a) => `
-          <article class="item" data-id="${a.id}">
-            <div class="row">
-              <div class="cell">
-                <div class="label">Пользователь</div>
-                <div class="value">${escapeHtml(a.user.name)}</div>
-                <div class="label" style="margin-top:8px">Email</div>
-                <div class="value">${escapeHtml(a.user.email || "—")}</div>
-                <div class="label" style="margin-top:8px">Телефон</div>
-                <div class="value">${escapeHtml(a.user.phone || "—")}</div>
-              </div>
-              <div class="cell">
-                <div class="label">Тариф и промо</div>
-                <div class="value">${escapeHtml(a.tariff)}</div>
-                <div class="label" style="margin-top:8px">Срок</div>
-                <div class="value">${escapeHtml(a.weeks)} нед.</div>
-                <div class="label" style="margin-top:8px">Промокод</div>
-                <div class="value">${escapeHtml(a.promoCode || "—")}</div>
-              </div>
-              <div class="cell">
-                <div class="label">Расчёт</div>
-                <div class="value">Неделя: ${formatMoney(a.weeklyPrice)}</div>
-                <div class="value">Скидка: ${a.promoDiscount ? ("-" + formatMoney(a.promoDiscount)) : "—"}</div>
-                <div class="value">Итого: ${formatMoney(a.totalPrice)}</div>
-                <div class="value">${escapeHtml(paymentLabel(a.payment))}</div>
-                <div class="value">Реф. выплата: ${a.referralReward ? ("-" + formatMoney(a.referralReward)) : "—"}</div>
-              </div>
-              <div class="cell">
-                <div class="label">Контакты и даты</div>
-                <div class="value">${escapeHtml(a.socials || "—")}</div>
-                <div class="label" style="margin-top:8px">Учёба</div>
-                <div class="value">${escapeHtml(a.institution || "—")}</div>
-                <div class="value">${escapeHtml([a.course, a.direction].filter(Boolean).join(" • ") || "—")}</div>
-                <div class="label" style="margin-top:8px">Практика</div>
-                <div class="value">${escapeHtml(formatDate(a.practiceStartAt))} - ${escapeHtml(formatDate(a.practiceEndAt))}</div>
-                <div class="label" style="margin-top:8px">Статус</div>
-                <div class="value">${escapeHtml(a.status)}${a.payLater && a.status === "Ожидает оплаты" ? " · оплата отложена" : ""}</div>
-                <div class="label" style="margin-top:8px">Создана</div>
-                <div class="value">${escapeHtml(formatDate(a.createdAt))}</div>
-              </div>
-            </div>
-            <div class="timeline">
-              ${(a.history && a.history.length
-                ? a.history.map((h) => `<div class="timeline-item">${escapeHtml(formatDate(h.createdAt))} — ${escapeHtml(h.oldStatus ? (h.oldStatus + " -> ") : "")}${escapeHtml(h.newStatus)} ${h.note ? `(${escapeHtml(h.note)})` : ""}</div>`).join("")
-                : '<div class="timeline-item">История статусов отсутствует.</div>')}
-            </div>
-            <div class="bottom">
-              <div class="value">ID заявки: ${a.id}</div>
-              <div class="mini-actions">
-                <select class="status-select">
-                  ${STATUSES.map((s) => `<option value="${escapeHtml(s)}" ${s === a.status ? "selected" : ""}>${escapeHtml(s)}</option>`).join("")}
-                </select>
-                <button class="primary save-status-btn">Сохранить статус</button>
-              </div>
-            </div>
-          </article>
-        `).join("");
-      }
-
-      listEl.querySelectorAll(".save-status-btn").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const item = btn.closest(".item");
-          const id = Number(item.dataset.id);
-          const status = item.querySelector(".status-select").value;
-          const saveRes = await Auth.setApplicationStatus(id, status);
-          if (!saveRes.ok) { show("err", saveRes.error); return; }
-          show("ok", `Статус заявки #${id} обновлён`);
-          await loadPractice();
-        });
-      });
-
-      practiceState.pagination = result.pagination || {};
-      updatePager("p", practiceState.pagination);
-    }
-
-    async function loadUsers() {
-      const result = await Auth.getAdminUsers({ ...usersState.filters, page: usersState.page });
-      if (!result.ok) { show("err", result.error); return; }
-      const listEl = document.getElementById("usersList");
-      const items = result.users || [];
-      if (!items.length) {
-        listEl.innerHTML = '<div class="item"><div class="value">Аккаунтов не найдено.</div></div>';
-      } else {
-        listEl.innerHTML = items.map((u) => `
-          <article class="item" data-id="${u.id}">
-            <div class="row">
-              <div class="cell">
-                <div class="label">Имя</div>
-                <input class="u-name" value="${escapeHtml(u.name || "")}">
-                <div class="label" style="margin-top:8px">Email</div>
-                <input class="u-email" value="${escapeHtml(u.email || "")}">
-              </div>
-              <div class="cell">
-                <div class="label">Телефон</div>
-                <input class="u-phone" value="${escapeHtml(u.phone || "")}">
-                <div class="label" style="margin-top:8px">Роль</div>
-                <select class="u-role">
-                  <option value="user" ${u.role === "user" ? "selected" : ""}>user</option>
-                  <option value="admin" ${u.role === "admin" ? "selected" : ""}>admin</option>
-                </select>
-              </div>
-              <div class="cell">
-                <div class="label">Промокод</div>
-                <input class="u-ref" value="${escapeHtml(u.referralCode || "")}">
-                <div class="label" style="margin-top:8px">Email подтверждён</div>
-                <div class="value">${u.emailVerified ? "Да" : "Нет"}</div>
-              </div>
-              <div class="cell">
-                <div class="label">СБП для выплат</div>
-                <div class="value">${u.payoutCard ? escapeHtml(u.payoutCard.sbpNumber || "—") : "—"}</div>
-                <div class="label" style="margin-top:8px">Создан</div>
-                <div class="value">${escapeHtml(formatDate(u.createdAt))}</div>
-              </div>
-            </div>
-            <div class="bottom">
-              <div class="value">ID аккаунта: ${u.id}</div>
-              <div class="mini-actions">
-                <button class="primary save-user-btn">Сохранить</button>
-                <button class="primary toggle-actions-btn" type="button">Развернуть действия</button>
-                <button class="danger delete-user-btn">Удалить аккаунт</button>
-              </div>
-            </div>
-            <div class="user-actions">
-              <div class="timeline user-actions-list"><div class="timeline-item">Нажмите "Развернуть действия".</div></div>
-            </div>
-          </article>
-        `).join("");
-      }
-
-      listEl.querySelectorAll(".save-user-btn").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const item = btn.closest(".item");
-          const id = Number(item.dataset.id);
-          const payload = {
-            name: item.querySelector(".u-name").value.trim(),
-            email: item.querySelector(".u-email").value.trim(),
-            phone: item.querySelector(".u-phone").value.trim(),
-            role: item.querySelector(".u-role").value,
-            referralCode: item.querySelector(".u-ref").value.trim(),
-          };
-          const saveRes = await Auth.updateAdminUser(id, payload);
-          if (!saveRes.ok) { show("err", saveRes.error); return; }
-          show("ok", `Аккаунт #${id} обновлён`);
-          await loadUsers();
-        });
-      });
-
-      listEl.querySelectorAll(".delete-user-btn").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const item = btn.closest(".item");
-          const id = Number(item.dataset.id);
-          if (!confirm(`Удалить аккаунт #${id}? Действие необратимо.`)) return;
-          const delRes = await Auth.deleteAdminUser(id);
-          if (!delRes.ok) { show("err", delRes.error); return; }
-          show("ok", `Аккаунт #${id} удалён`);
-          await loadUsers();
-        });
-      });
-
-      listEl.querySelectorAll(".toggle-actions-btn").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const item = btn.closest(".item");
-          const id = Number(item.dataset.id);
-          const panel = item.querySelector(".user-actions");
-          const list = item.querySelector(".user-actions-list");
-          const isOpen = panel.classList.contains("active");
-          if (isOpen) {
-            panel.classList.remove("active");
-            btn.textContent = "Развернуть действия";
-            return;
-          }
-          panel.classList.add("active");
-          btn.textContent = "Скрыть действия";
-          list.innerHTML = '<div class="timeline-item">Загрузка...</div>';
-          const res = await Auth.getAdminUserActions(id, 50);
-          if (!res.ok) {
-            list.innerHTML = `<div class="timeline-item">Ошибка: ${escapeHtml(res.error || "Не удалось загрузить действия")}</div>`;
-            return;
-          }
-          const actions = Array.isArray(res.actions) ? res.actions : [];
-          if (!actions.length) {
-            list.innerHTML = '<div class="timeline-item">Действий пока нет.</div>';
-            return;
-          }
-          list.innerHTML = actions.map((a) => {
-            const details = actionMetaText(a.meta);
-            return `<div class="timeline-item">${escapeHtml(formatDate(a.createdAt))} — ${escapeHtml(formatUserAction(a.action))}${details ? ` (${escapeHtml(details)})` : ""}</div>`;
-          }).join("");
-        });
-      });
-
-      usersState.pagination = result.pagination || {};
-      updatePager("u", usersState.pagination);
-    }
-
-    async function loadWithdrawals() {
-      const result = await Auth.getAdminWithdrawals({ ...withdrawalsState.filters, page: withdrawalsState.page });
-      if (!result.ok) { show("err", result.error); return; }
-      const listEl = document.getElementById("withdrawalsList");
-      const items = result.withdrawals || [];
-      if (!items.length) {
-        listEl.innerHTML = '<div class="item"><div class="value">Заявок на вывод нет.</div></div>';
-      } else {
-        listEl.innerHTML = items.map((w) => `
-          <article class="item" data-id="${w.id}">
-            <div class="row">
-              <div class="cell">
-                <div class="label">Пользователь</div>
-                <div class="value">${escapeHtml(w.user.name)}</div>
-                <div class="value">${escapeHtml(w.user.email || "—")}</div>
-                <div class="value">${escapeHtml(w.user.phone || "—")}</div>
-              </div>
-              <div class="cell">
-                <div class="label">Сумма</div>
-                <div class="value">${formatMoney(w.amount)}</div>
-                <div class="label" style="margin-top:8px">Статус</div>
-                <div class="value">${escapeHtml(w.status)}</div>
-              </div>
-              <div class="cell">
-                <div class="label">СБП</div>
-                <div class="value">Телефон: ${escapeHtml(w.sbp.phone || "—")}</div>
-                <div class="value">ФИО: ${escapeHtml(w.sbp.holder || "—")}</div>
-                <div class="value">Банк: ${escapeHtml(w.sbp.bank || "—")}</div>
-              </div>
-              <div class="cell">
-                <div class="label">Даты</div>
-                <div class="value">Создана: ${escapeHtml(formatDate(w.createdAt))}</div>
-                <div class="value">Обработана: ${escapeHtml(formatDate(w.processedAt))}</div>
-                <div class="value">Админ: ${escapeHtml(w.processedBy || "—")}</div>
-              </div>
-            </div>
-            <div class="bottom">
-              <div class="value">ID вывода: ${w.id}</div>
-              <div class="mini-actions">
-                ${w.status === "pending" ? `
-                  <select class="w-status">
-                    <option value="approved">approved</option>
-                    <option value="rejected">rejected</option>
-                  </select>
-                  <input class="w-note" placeholder="Комментарий админа">
-                  <button class="primary process-w-btn">Обработать</button>
-                ` : `<div class="value">Комментарий: ${escapeHtml(w.adminNote || "—")}</div>`}
-              </div>
-            </div>
-          </article>
-        `).join("");
-      }
-
-      listEl.querySelectorAll(".process-w-btn").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const item = btn.closest(".item");
-          const id = Number(item.dataset.id);
-          const status = item.querySelector(".w-status").value;
-          const note = item.querySelector(".w-note").value.trim();
-          const res = await Auth.setWithdrawalStatus(id, status, note);
-          if (!res.ok) { show("err", res.error); return; }
-          show("ok", `Заявка на вывод #${id} обработана: ${status}`);
-          await loadWithdrawals();
-        });
-      });
-
-      withdrawalsState.pagination = result.pagination || {};
-      updatePager("w", withdrawalsState.pagination);
-    }
-
-    async function loadPromocodes() {
-      const result = await Auth.getAdminPromocodes({ ...promoState.filters, page: promoState.page });
-      if (!result.ok) { show("err", result.error); return; }
-      const listEl = document.getElementById("promocodesList");
-      const items = result.promocodes || [];
-      if (!items.length) {
-        listEl.innerHTML = '<div class="item"><div class="value">Промокодов не найдено.</div></div>';
-      } else {
-        listEl.innerHTML = items.map((p) => `
-          <article class="item" data-code="${escapeHtml(p.code)}">
-            <div class="row">
-              <div class="cell">
-                <div class="label">Промокод</div>
-                <div class="value">${escapeHtml(p.code)}</div>
-                <div class="label" style="margin-top:8px">Статус</div>
-                <div class="value">${freezeBadge(p)}</div>
-              </div>
-              <div class="cell">
-                <div class="label">Создатель</div>
-                <div class="value">${escapeHtml(p.owner?.name || "—")}</div>
-                <div class="value">${escapeHtml(p.owner?.email || "—")}</div>
-                <div class="value">${escapeHtml(p.owner?.phone || "—")}</div>
-              </div>
-              <div class="cell">
-                <div class="label">Создан</div>
-                <div class="value">${escapeHtml(formatDate(p.createdAt))}</div>
-                <div class="label" style="margin-top:8px">Заморожен</div>
-                <div class="value">${escapeHtml(formatDate(p.frozenAt))}</div>
-              </div>
-              <div class="cell">
-                <div class="label">Действия</div>
-                <div class="mini-actions">
-                  <button class="primary toggle-promo-history-btn" type="button">Развернуть историю</button>
-                  <button class="${p.isFrozen ? "primary" : "danger"} toggle-promo-freeze-btn" type="button">
-                    ${p.isFrozen ? "Разморозить" : "Заморозить"}
-                  </button>
-                </div>
-              </div>
-            </div>
-            <div class="user-actions promo-history">
-              <div class="timeline promo-history-list"><div class="timeline-item">Нажмите "Развернуть историю".</div></div>
-            </div>
-          </article>
-        `).join("");
-      }
-
-      listEl.querySelectorAll(".toggle-promo-history-btn").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const item = btn.closest(".item");
-          const code = item.dataset.code;
-          const panel = item.querySelector(".promo-history");
-          const list = item.querySelector(".promo-history-list");
-          const isOpen = panel.classList.contains("active");
-          if (isOpen) {
-            panel.classList.remove("active");
-            btn.textContent = "Развернуть историю";
-            return;
-          }
-          panel.classList.add("active");
-          btn.textContent = "Скрыть историю";
-          list.innerHTML = '<div class="timeline-item">Загрузка...</div>';
-          const res = await Auth.getAdminPromocodeHistory(code, 100);
-          if (!res.ok) {
-            list.innerHTML = `<div class="timeline-item">Ошибка: ${escapeHtml(res.error || "Не удалось загрузить историю")}</div>`;
-            return;
-          }
-          const rows = Array.isArray(res.history) ? res.history : [];
-          if (!rows.length) {
-            list.innerHTML = '<div class="timeline-item">Промокод пока никто не использовал.</div>';
-            return;
-          }
-          list.innerHTML = rows.map((h) => `
-            <div class="timeline-item">
-              ${escapeHtml(formatDate(h.createdAt))} — использовал: ${escapeHtml(h.usedBy?.name || `ID ${h.usedBy?.id || "—"}`)}
-              (${escapeHtml(h.tariff || "—")}, ${escapeHtml(String(h.weeks || 0))} нед., ${escapeHtml(formatMoney(h.totalPrice || 0))}, статус: ${escapeHtml(h.status || "—")})
-            </div>
-          `).join("");
-        });
-      });
-
-      listEl.querySelectorAll(".toggle-promo-freeze-btn").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const item = btn.closest(".item");
-          const code = item.dataset.code;
-          const shouldFreeze = btn.textContent.trim().toLowerCase() === "заморозить";
-          const note = shouldFreeze ? prompt("Комментарий к заморозке (необязательно):", "") || "" : "";
-          const res = await Auth.setAdminPromocodeFrozen(code, shouldFreeze, note);
-          if (!res.ok) {
-            show("err", res.error || "Не удалось изменить статус промокода");
-            return;
-          }
-          show("ok", shouldFreeze ? `Промокод ${code} заморожен` : `Промокод ${code} разморожен`);
-          await loadPromocodes();
-        });
-      });
-
-      promoState.pagination = result.pagination || {};
-      updatePager("pc", promoState.pagination);
-    }
-
-    function bindPracticeControls() {
-      document.getElementById("pApplyFiltersBtn").addEventListener("click", async () => {
-        practiceState.filters = {
-          q: document.getElementById("pSearchInput").value.trim(),
-          status: document.getElementById("pStatusFilter").value,
-          tariff: document.getElementById("pTariffFilter").value,
-          promo: document.getElementById("pPromoFilter").value,
-          dateFrom: document.getElementById("pDateFromFilter").value,
-          dateTo: document.getElementById("pDateToFilter").value,
-          pageSize: Number(document.getElementById("pPageSizeFilter").value || 10),
-        };
-        practiceState.page = 1;
-        await loadPractice();
-      });
-      document.getElementById("pPrevPageBtn").addEventListener("click", async () => {
-        if (practiceState.page <= 1) return;
-        practiceState.page -= 1;
-        await loadPractice();
-      });
-      document.getElementById("pNextPageBtn").addEventListener("click", async () => {
-        const max = practiceState.pagination?.totalPages || 1;
-        if (practiceState.page >= max) return;
-        practiceState.page += 1;
-        await loadPractice();
-      });
-    }
-
-    function bindUsersControls() {
-      document.getElementById("uApplyFiltersBtn").addEventListener("click", async () => {
-        usersState.filters = {
-          q: document.getElementById("uSearchInput").value.trim(),
-          role: document.getElementById("uRoleFilter").value,
-          pageSize: Number(document.getElementById("uPageSizeFilter").value || 10),
-        };
-        usersState.page = 1;
-        await loadUsers();
-      });
-      document.getElementById("uPrevPageBtn").addEventListener("click", async () => {
-        if (usersState.page <= 1) return;
-        usersState.page -= 1;
-        await loadUsers();
-      });
-      document.getElementById("uNextPageBtn").addEventListener("click", async () => {
-        const max = usersState.pagination?.totalPages || 1;
-        if (usersState.page >= max) return;
-        usersState.page += 1;
-        await loadUsers();
-      });
-    }
-
-    function bindWithdrawalsControls() {
-      document.getElementById("wApplyFiltersBtn").addEventListener("click", async () => {
-        withdrawalsState.filters = {
-          q: document.getElementById("wSearchInput").value.trim(),
-          status: document.getElementById("wStatusFilter").value,
-          pageSize: Number(document.getElementById("wPageSizeFilter").value || 10),
-        };
-        withdrawalsState.page = 1;
-        await loadWithdrawals();
-      });
-      document.getElementById("wPrevPageBtn").addEventListener("click", async () => {
-        if (withdrawalsState.page <= 1) return;
-        withdrawalsState.page -= 1;
-        await loadWithdrawals();
-      });
-      document.getElementById("wNextPageBtn").addEventListener("click", async () => {
-        const max = withdrawalsState.pagination?.totalPages || 1;
-        if (withdrawalsState.page >= max) return;
-        withdrawalsState.page += 1;
-        await loadWithdrawals();
-      });
-    }
-
-    function bindPromocodesControls() {
-      document.getElementById("pcApplyFiltersBtn").addEventListener("click", async () => {
-        promoState.filters = {
-          q: document.getElementById("pcSearchInput").value.trim(),
-          frozen: document.getElementById("pcFrozenFilter").value,
-          pageSize: Number(document.getElementById("pcPageSizeFilter").value || 10),
-        };
-        promoState.page = 1;
-        await loadPromocodes();
-      });
-      document.getElementById("pcPrevPageBtn").addEventListener("click", async () => {
-        if (promoState.page <= 1) return;
-        promoState.page -= 1;
-        await loadPromocodes();
-      });
-      document.getElementById("pcNextPageBtn").addEventListener("click", async () => {
-        const max = promoState.pagination?.totalPages || 1;
-        if (promoState.page >= max) return;
-        promoState.page += 1;
-        await loadPromocodes();
-      });
-    }
-
-    (async () => {
-      const user = await Auth.currentUser();
-      if (!user) { location.href = "login.html"; return; }
-      if (user.role !== "admin") { location.href = "cabinet.html"; return; }
-      bindTabs();
-      bindPracticeControls();
-      bindUsersControls();
-      bindWithdrawalsControls();
-      bindPromocodesControls();
-      await Promise.all([loadPractice(), loadUsers(), loadWithdrawals(), loadPromocodes()]);
-    })();
-
-    document.getElementById("logoutBtn").addEventListener("click", async (e) => {
-      e.preventDefault();
-      await Auth.logout();
-      location.href = "index.html";
-    });
-  </script>
+  <script src="admin.js?v=20261218"></script>
 </body>
 </html>

@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from sqlalchemy import case, func, select
 
 from app.core.constants import AppStatus
-from app.models.entities import Application, ApplicationStatusHistory
+from app.models.entities import Application, ApplicationStatusHistory, User
 from app.repositories.base import BaseRepository
 
 
@@ -103,8 +103,43 @@ class ApplicationRepository(BaseRepository[Application]):
         q: str | None,
         page: int,
         page_size: int,
+        sort: str | None = None,
+        pay_later: bool = False,
+        user_id: int | None = None,
     ) -> tuple[list[Application], int]:
-        stmt = select(Application)
+        stmt = self._admin_filters(select(Application), None, tariff, promo, date_from, date_to, q, user_id)
+        if status:
+            stmt = stmt.where(Application.status == status)
+        if pay_later:
+            stmt = stmt.where(Application.pay_later.is_(True))
+        count_stmt = select(func.count()).select_from(stmt.subquery())
+        total = self.db.execute(count_stmt).scalar_one()
+        order = {
+            "old": (Application.created_at.asc(), Application.id.asc()),
+            "price_desc": (Application.total_price.desc(), Application.id.desc()),
+            "price_asc": (Application.total_price.asc(), Application.id.asc()),
+            "updated": (Application.updated_at.desc(), Application.id.desc()),
+        }.get(sort or "", (Application.created_at.desc(), Application.id.desc()))
+        stmt = stmt.order_by(*order).offset((page - 1) * page_size).limit(page_size)
+        return list(self.db.execute(stmt).scalars().all()), int(total)
+
+    def admin_status_counts(
+        self,
+        tariff: str | None,
+        promo: str | None,
+        date_from: datetime | None,
+        date_to: datetime | None,
+        q: str | None,
+    ) -> dict[str, int]:
+        """Сколько заявок в каждом статусе при текущих фильтрах (для чипов над таблицей)."""
+        stmt = self._admin_filters(
+            select(Application.status, func.count()), None, tariff, promo, date_from, date_to, q, None
+        ).group_by(Application.status)
+        return {s: int(c) for s, c in self.db.execute(stmt).all()}
+
+    def _admin_filters(self, stmt, status, tariff, promo, date_from, date_to, q, user_id):
+        if user_id:
+            stmt = stmt.where(Application.user_id == user_id)
         if status:
             stmt = stmt.where(Application.status == status)
         if tariff:
@@ -118,18 +153,24 @@ class ApplicationRepository(BaseRepository[Application]):
         if date_to:
             stmt = stmt.where(Application.created_at <= date_to)
         if q:
-            q_like = f"%{q}%"
-            stmt = stmt.where(
+            raw = q.strip()
+            q_like = f"%{raw}%"
+            user_match = select(User.id).where(
+                User.name.ilike(q_like) | User.email.ilike(q_like) | User.phone.ilike(q_like)
+            )
+            conds = (
                 (Application.tariff.ilike(q_like))
                 | (Application.socials.ilike(q_like))
                 | (Application.institution.ilike(q_like))
                 | (Application.direction.ilike(q_like))
                 | (Application.promo_code.ilike(q_like))
+                | (Application.user_id.in_(user_match))
             )
-        count_stmt = select(func.count()).select_from(stmt.subquery())
-        total = self.db.execute(count_stmt).scalar_one()
-        stmt = stmt.order_by(Application.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
-        return list(self.db.execute(stmt).scalars().all()), int(total)
+            digits = raw.lstrip("#")
+            if digits.isdigit():
+                conds = conds | (Application.id == int(digits))
+            stmt = stmt.where(conds)
+        return stmt
 
     def list_expired_active(self) -> list[Application]:
         now = datetime.now(tz=UTC)

@@ -18,8 +18,60 @@ class AdminService:
         self.user_actions = UserActionRepository(db)
         self.promos = PromoRepository(db)
 
-    def list_users(self, q: str | None, role: str | None, page: int, page_size: int) -> tuple[list, int]:
-        return self.admin.list_users(q, role, page, page_size)
+    def list_users(
+        self,
+        q: str | None,
+        role: str | None,
+        page: int,
+        page_size: int,
+        verified: str | None = None,
+        sort: str | None = None,
+    ) -> tuple[list, int]:
+        return self.admin.list_users(q, role, page, page_size, verified=verified, sort=sort)
+
+    def stats(self, days: int | None) -> dict:
+        return self.admin.stats(days)
+
+    def list_payments(self, q: str | None, status: str | None, page: int, page_size: int) -> tuple[list, int]:
+        return self.admin.list_payments(q, status, page, page_size)
+
+    def list_audit(self, q: str | None, entity_type: str | None, page: int, page_size: int) -> tuple[list, int]:
+        return self.admin.list_audit(q, entity_type, page, page_size)
+
+    def application_notes(self, application_id: int) -> list:
+        return [
+            row
+            for row in self.admin.entity_log("application", application_id, limit=100)
+            if row.action == "application_note"
+        ]
+
+    def add_application_note(self, actor_id: int, application_id: int, text: str):
+        if not self.apps.by_id(application_id):
+            raise LookupError("Заявка не найдена")
+        text = (text or "").strip()
+        if not text:
+            raise ValueError("Пустая заметка")
+        self.admin.log_action(actor_id, "application_note", "application", application_id, {"text": text})
+        self.db.commit()
+
+    def logout_user_everywhere(self, actor_id: int, user_id: int):
+        user = self.users.by_id(user_id)
+        if not user:
+            raise LookupError("Аккаунт не найден")
+        user.token_version = int(user.token_version or 0) + 1
+        self.admin.log_action(actor_id, "user_sessions_revoked", "user", user_id, {})
+        self.user_actions.log(user_id=user_id, action="admin_revoked_sessions", meta={"actorAdminId": actor_id})
+        self.db.commit()
+        return user
+
+    def set_email_verified(self, actor_id: int, user_id: int, verified: bool):
+        user = self.users.by_id(user_id)
+        if not user:
+            raise LookupError("Аккаунт не найден")
+        user.email_verified = bool(verified)
+        self.admin.log_action(actor_id, "user_email_verified" if verified else "user_email_unverified", "user", user_id, {})
+        self.db.commit()
+        return user
 
     def update_user(
         self,
@@ -119,6 +171,9 @@ class AdminService:
         date_to: datetime | None,
         page: int,
         page_size: int,
+        sort: str | None = None,
+        pay_later: bool = False,
+        user_id: int | None = None,
     ) -> tuple[list, int]:
         return self.apps.list_for_admin(
             status=status,
@@ -129,7 +184,13 @@ class AdminService:
             q=q,
             page=page,
             page_size=page_size,
+            sort=sort,
+            pay_later=pay_later,
+            user_id=user_id,
         )
+
+    def application_status_counts(self, q, tariff, promo, date_from, date_to) -> dict[str, int]:
+        return self.apps.admin_status_counts(tariff, promo, date_from, date_to, q)
 
     def list_withdrawals(self, q: str | None, status: str | None, page: int, page_size: int) -> tuple[list, int]:
         return self.admin.list_withdrawals(q, status, page, page_size)

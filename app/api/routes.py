@@ -5,6 +5,8 @@ from fastapi.responses import PlainTextResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.api.deps import (
+    admin_panel_unlocked,
+    current_admin_role_user_id,
     current_admin_user_id,
     current_user_id,
     db_dep,
@@ -25,6 +27,7 @@ from app.repositories.user_repository import UserRepository
 from app.schemas.api import (
     AdminEmailVerifiedIn,
     AdminNoteIn,
+    AdminUnlockIn,
     AdminPromoCodeFreezeIn,
     AdminApplicationStatusIn,
     AdminUserUpdateIn,
@@ -347,6 +350,78 @@ def logout(response: Response, settings: Settings = Depends(settings_dep)):
     response.delete_cookie(
         settings.cookie_name, httponly=True, samesite="strict", secure=settings.cookie_secure_effective, path="/"
     )
+    clear_admin_cookie(response, settings)
+    return {"ok": True}
+
+
+def clear_admin_cookie(response: Response, settings: Settings) -> None:
+    response.delete_cookie(
+        settings.admin_cookie_name, httponly=True, samesite="strict", secure=settings.cookie_secure_effective, path="/api/"
+    )
+
+
+# ---------- Пароль админ-панели ----------
+
+
+@router.get("/admin/session")
+def admin_session(
+    request: Request,
+    user_id: int = Depends(current_admin_role_user_id),
+    db: Session = Depends(db_dep),
+    settings: Settings = Depends(settings_dep),
+    token_manager: TokenManager = Depends(token_manager_dep),
+):
+    user = UserRepository(db).by_id(user_id)
+    return {
+        "required": bool(settings.admin_panel_password),
+        "unlocked": admin_panel_unlocked(request, user, settings, token_manager),
+    }
+
+
+@router.post("/admin/unlock")
+def admin_unlock(
+    payload: AdminUnlockIn,
+    request: Request,
+    response: Response,
+    user_id: int = Depends(current_admin_role_user_id),
+    db: Session = Depends(db_dep),
+    settings: Settings = Depends(settings_dep),
+    token_manager: TokenManager = Depends(token_manager_dep),
+):
+    if not settings.admin_panel_password:
+        return {"ok": True}
+    limit_or_raise(request, "admin_unlock", 5, 900, "Слишком много попыток. Попробуйте через 15 минут")
+    limit_or_raise(request, f"admin_unlock_user_{user_id}", 10, 3600, "Слишком много попыток. Попробуйте через час")
+    admin_repo = AdminRepository(db)
+    if not TokenManager.safe_equals(payload.password, settings.admin_panel_password):
+        admin_repo.log_action(user_id, "admin_unlock_failed", "admin_session", None, {"ip": get_client_ip(request)})
+        db.commit()
+        raise HTTPException(status_code=403, detail="Неверный пароль админ-панели")
+    # Успешный ввод не расходует лимит: считаются только неудачные попытки.
+    rate_limiter.reset(f"admin_unlock:{get_client_ip(request)}")
+    rate_limiter.reset(f"admin_unlock_user_{user_id}:{get_client_ip(request)}")
+    user = UserRepository(db).by_id(user_id)
+    response.set_cookie(
+        key=settings.admin_cookie_name,
+        value=token_manager.sign_admin_unlock(user.id, int(user.token_version or 0)),
+        httponly=True,
+        samesite="strict",
+        secure=settings.cookie_secure_effective,
+        max_age=settings.admin_unlock_hours * 3600,
+        path="/api/",
+    )
+    admin_repo.log_action(user_id, "admin_unlocked", "admin_session", None, {"ip": get_client_ip(request)})
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/admin/lock")
+def admin_lock(
+    response: Response,
+    _user_id: int = Depends(current_admin_role_user_id),
+    settings: Settings = Depends(settings_dep),
+):
+    clear_admin_cookie(response, settings)
     return {"ok": True}
 
 

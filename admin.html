@@ -10,7 +10,7 @@
   <link rel="icon" type="image/png" href="./immages/Логотип.png">
   <link rel="preload" href="./fonts/inter-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="site.css?v=20261206b">
-  <link rel="stylesheet" href="admin.css?v=20261218">
+  <link rel="stylesheet" href="admin.css?v=20261218b">
   <link rel="stylesheet" href="theme.css?v=20261110">
   <link rel="stylesheet" href="motion.css?v=20261110">
   <link rel="stylesheet" href="notifications.css?v=20261130">
@@ -35,6 +35,7 @@
       <symbol id="i-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
       <symbol id="i-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></symbol>
       <symbol id="i-ruble" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 20V4h6a4 4 0 0 1 0 8H6M6 16h8"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></symbol>
       <symbol id="i-empty" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5.5 5h13L21 13v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z"/></symbol>
     </defs>
   </svg>
@@ -71,6 +72,7 @@
         <a class="side-link" href="#audit" data-view="audit"><svg><use href="#i-list"/></svg>Журнал действий</a>
         <div class="side-sep"></div>
         <div class="side-me" id="sideMe"></div>
+        <button class="side-link" type="button" id="lockBtn" hidden><svg><use href="#i-lock"/></svg>Заблокировать</button>
       </nav>
 
       <div class="views">
@@ -245,7 +247,7 @@
             <label class="search"><svg><use href="#i-search"/></svg><input class="inp" id="lgQ" type="search" placeholder="Администратор, действие, ID записи" autocomplete="off"><kbd>/</kbd></label>
             <select class="sel" id="lgEntity" aria-label="Тип записи">
               <option value="">Все записи</option><option value="application">Заявки</option><option value="user">Пользователи</option>
-              <option value="withdrawal_request">Выводы</option><option value="promocode">Промокоды</option><option value="export">Выгрузки</option>
+              <option value="withdrawal_request">Выводы</option><option value="promocode">Промокоды</option><option value="export">Выгрузки</option><option value="admin_session">Входы в админку</option>
             </select>
           </div>
           <div class="table-card">
@@ -256,6 +258,19 @@
       </div>
     </div>
   </main>
+
+  <div class="lock-screen" id="lockScreen" hidden>
+    <form class="lock-card" id="lockForm" autocomplete="off">
+      <div class="lock-ico"><svg><use href="#i-lock"/></svg></div>
+      <span class="eyebrow">Админ-панель</span>
+      <h1>Введите пароль</h1>
+      <p>Дополнительная защита: пароль админ-панели нужен даже после входа в аккаунт администратора.</p>
+      <input class="inp" id="lockPass" type="password" placeholder="Пароль админ-панели" autocomplete="current-password" required>
+      <div class="lock-err" id="lockErr" hidden></div>
+      <button class="btn btn--gold btn--lg btn--block" type="submit" id="lockSubmit">Открыть админ-панель</button>
+      <a class="link-arrow link-arrow--back" href="cabinet.html">← В личный кабинет</a>
+    </form>
+  </div>
 
   <div class="drawer-bg" id="drawerBg"></div>
   <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" aria-hidden="true">
@@ -293,6 +308,6 @@
   </footer>
 
   <script src="auth.js?v=20261217"></script>
-  <script src="admin.js?v=20261218"></script>
+  <script src="admin.js?v=20261218b"></script>
 </body>
 </html>

@@ -38,3 +38,7 @@ class InMemoryRateLimiter:
                 return False, max(int(current.expires_at - now), 1)
             current.count += 1
             return True, 0
+
+    def reset(self, key: str) -> None:
+        with self._lock:
+            self._store.pop(key, None)

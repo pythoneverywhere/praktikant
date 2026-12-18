@@ -153,3 +153,7 @@ class AdminNoteIn(BaseModel):
 
 class AdminEmailVerifiedIn(BaseModel):
     verified: bool
+
+
+class AdminUnlockIn(BaseModel):
+    password: Annotated[str, Field(min_length=1, max_length=256)]

@@ -34,6 +34,8 @@
     promocode_unfrozen: "Разморозил промокод",
     export_applications: "Выгрузил заявки (CSV)",
     export_users: "Выгрузил пользователей (CSV)",
+    admin_unlocked: "Вошёл в админ-панель по паролю",
+    admin_unlock_failed: "Неверный пароль админ-панели",
   };
   const USER_ACTION = {
     profile_updated: "Обновил профиль",
@@ -87,7 +89,12 @@
     const s = q.toString();
     return s ? `?${s}` : "";
   };
-  const api = (url, opts) => Auth._request(url, opts);
+  const LOCKED = "Админ-панель заблокирована: введите пароль";
+  async function api(url, opts) {
+    const res = await Auth._request(url, opts);
+    if (!res.ok && res.error === LOCKED) showLock();
+    return res;
+  }
 
   function paymentInfo(p) {
     if (!p) return { text: "Нет оплаты", cls: "" };
@@ -99,6 +106,7 @@
 
   // ---------- Тосты и диалог ----------
   function toast(text, type = "ok") {
+    if (text === LOCKED) return; // вместо тоста показывается экран пароля
     const el = document.createElement("div");
     el.className = `toast toast--${type}`;
     el.innerHTML = `${icon(type === "ok" ? "i-ok" : "i-warn")}<div>${esc(text)}</div>`;
@@ -748,7 +756,7 @@
     if (m.rows !== undefined) parts.push(`${m.rows} строк`);
     return parts.join(" · ");
   }
-  const ENTITY = { application: "Заявка", user: "Аккаунт", withdrawal_request: "Вывод", promocode: "Промокод", export: "Выгрузка" };
+  const ENTITY = { admin_session: "Вход", application: "Заявка", user: "Аккаунт", withdrawal_request: "Вывод", promocode: "Промокод", export: "Выгрузка" };
   const audit = createList({
     table: "#lgTable", foot: "#lgFoot", empty: "Записей нет", pageSize: 50,
     url: () => "/api/admin/audit",
@@ -985,13 +993,60 @@
     location.href = "index.html";
   });
 
+  // ---------- Пароль админ-панели ----------
+  let started = false;
+  function showLock() {
+    if (!$("#lockScreen").hidden) return;
+    drawer.close();
+    document.body.classList.add("locked");
+    $("#lockScreen").hidden = false;
+    $("#lockErr").hidden = true;
+    $("#lockPass").value = "";
+    setTimeout(() => $("#lockPass").focus(), 50);
+  }
+  function hideLock() {
+    $("#lockScreen").hidden = true;
+    document.body.classList.remove("locked");
+  }
+  $("#lockForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    busy($("#lockSubmit"), async () => {
+      const r = await Auth._request("/api/admin/unlock", { method: "POST", body: { password: $("#lockPass").value } });
+      if (!r.ok) {
+        $("#lockErr").textContent = r.error || "Не удалось проверить пароль";
+        $("#lockErr").hidden = false;
+        $("#lockPass").select();
+        const card = $(".lock-card");
+        card.classList.remove("shake"); void card.offsetWidth; card.classList.add("shake");
+        return;
+      }
+      hideLock();
+      if (!started) { start(); return; }
+      loaded.clear();
+      go(current || "overview", { reload: true });
+      if (current !== "overview") loadStats();
+    });
+  });
+  $("#lockBtn").onclick = async () => {
+    await Auth._request("/api/admin/lock", { method: "POST" });
+    showLock();
+  };
+
+  function start() {
+    started = true;
+    route();
+    if (current !== "overview") loadStats();
+  }
+
   let me = null;
   (async () => {
     me = await Auth.currentUser();
     if (!me) { location.href = "login.html"; return; }
     if (me.role !== "admin") { location.href = "cabinet.html"; return; }
     $("#sideMe").innerHTML = `<b>${esc(me.name)}</b>${esc(me.email)}`;
-    route();
-    if (current !== "overview") loadStats();
+    const sess = await Auth._request("/api/admin/session");
+    if (sess.ok && sess.required) $("#lockBtn").hidden = false;
+    if (sess.ok && sess.required && !sess.unlocked) { showLock(); return; }
+    start();
   })();
 })();

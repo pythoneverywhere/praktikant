@@ -31,6 +31,11 @@ class Settings(BaseSettings):
     trusted_proxies: str = ""
 
     admin_emails: str = ""
+    # Второй пароль на вход в админ-панель (после обычного входа под администратором).
+    # Пусто = дополнительной проверки нет. Смена значения сразу запирает все открытые админ-сессии.
+    admin_panel_password: str = ""
+    admin_unlock_hours: int = 12
+    admin_cookie_name: str = "praktika_admin"
     # Тестовый код для локальной разработки. Работает ТОЛЬКО при REAL_SEND=false и APP_ENV != production.
     test_bypass_code: str = "335335"
     auto_complete_interval_seconds: int = 60

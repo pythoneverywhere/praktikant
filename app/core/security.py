@@ -52,6 +52,36 @@ class TokenManager:
         except (JWTError, ValueError, TypeError):
             return None
 
+    def _admin_fp(self) -> str:
+        # Отпечаток пароля админки: при его смене старые разблокировки перестают действовать.
+        key = self._settings.jwt_secret.encode("utf-8")
+        return hmac.new(key, self._settings.admin_panel_password.encode("utf-8"), hashlib.sha256).hexdigest()[:24]
+
+    def sign_admin_unlock(self, user_id: int, token_version: int = 0) -> str:
+        payload = {
+            "sub": str(user_id),
+            "ver": int(token_version or 0),
+            "scope": "admin_unlock",
+            "fp": self._admin_fp(),
+            "exp": datetime.now(tz=UTC) + timedelta(hours=self._settings.admin_unlock_hours),
+            "iat": datetime.now(tz=UTC),
+        }
+        return jwt.encode(payload, self._settings.jwt_secret, algorithm="HS256")
+
+    def admin_unlock_valid(self, token: str | None, user_id: int, token_version: int) -> bool:
+        if not token:
+            return False
+        try:
+            payload = jwt.decode(token, self._settings.jwt_secret, algorithms=["HS256"])
+        except JWTError:
+            return False
+        return (
+            payload.get("scope") == "admin_unlock"
+            and str(payload.get("sub")) == str(user_id)
+            and int(payload.get("ver", -1)) == int(token_version or 0)
+            and hmac.compare_digest(str(payload.get("fp", "")), self._admin_fp())
+        )
+
     @staticmethod
     def safe_equals(a: str | None, b: str | None) -> bool:
         if not a or not b:

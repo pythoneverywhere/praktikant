@@ -317,6 +317,32 @@ body.drawer-open .drawer { translate: 0 0; visibility: visible; transition: tran
 .modal textarea { width: 100%; min-height: 80px; margin-bottom: 14px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
+/* ---------- Пароль админ-панели ---------- */
+body.locked .admin-shell { filter: blur(6px); pointer-events: none; user-select: none; }
+.lock-screen {
+  position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 16px;
+  background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(4px);
+}
+.lock-screen[hidden] { display: none; }
+.lock-card {
+  width: min(400px, 100%); display: grid; gap: 12px; justify-items: center; text-align: center; padding: 32px 28px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-panel); background: var(--card-raised);
+  box-shadow: 0 1px 40px rgba(207, 167, 74, 0.08), 0 24px 60px rgba(0, 0, 0, 0.45), inset 0 1px 1px var(--hl);
+  animation: toast-in 0.3s ease;
+}
+.lock-card h1 { font-size: 24px; line-height: 1.2; font-weight: 600; }
+.lock-card p { font-size: 14px; line-height: 1.5; color: var(--muted); margin-bottom: 4px; }
+.lock-card > :not(.lock-ico):not(.eyebrow):not(.link-arrow) { width: 100%; }
+.lock-card .inp:focus-visible { outline: none; }
+.lock-card .inp { min-height: 44px; font-size: 16px; text-align: center; }
+.lock-card .link-arrow { font-size: 14px; margin-top: 4px; }
+.lock-ico { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 12px; color: var(--accent); background: var(--brand-soft); box-shadow: inset 0 1px 0 var(--hl); }
+.lock-ico svg { width: 24px; height: 24px; }
+.lock-err { width: 100%; padding: 10px 12px; border-radius: 8px; font-size: 13px; color: var(--err-text); background: var(--err-soft); }
+.lock-card.shake { animation: shake 0.35s ease; }
+@keyframes shake { 25% { translate: -6px 0; } 50% { translate: 6px 0; } 75% { translate: -3px 0; } }
+.side-link[hidden] { display: none; }
+
 /* ---------- Адаптив ---------- */
 @media (max-width: 1279px) {
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }

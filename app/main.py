@@ -66,12 +66,15 @@ app = FastAPI(
 CONTENT_SECURITY_POLICY = "; ".join(
     [
         "default-src 'self'",
-        # Страницы используют inline-скрипты/стили; внешние источники запрещены.
-        "script-src 'self' 'unsafe-inline'",
+        # Страницы используют inline-скрипты/стили; из внешних источников — только Яндекс.Метрика
+        # (адреса по документации Метрики: счётчик, Вебвизор, карты кликов).
+        "script-src 'self' 'unsafe-inline' https://mc.yandex.ru https://mc.yandex.com https://yastatic.net",
         "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data: blob:",
+        "img-src 'self' data: blob: https://mc.yandex.ru https://mc.yandex.com",
         "font-src 'self' data:",
-        "connect-src 'self'",
+        "connect-src 'self' https://mc.yandex.ru https://mc.yandex.com",
+        "frame-src blob: https://mc.yandex.ru https://mc.yandex.com",
+        "child-src blob: https://mc.yandex.ru https://mc.yandex.com",
         "object-src 'none'",
         "base-uri 'self'",
         "form-action 'self'",

@@ -379,10 +379,13 @@ def _check_diary(d: Extracted, periods: dict, declared: dict, six_day_week: bool
             issues.append(Issue("warning", d.title, f"{_fmt(row.day)}: {row.hours:g} ч в предпраздничный день — по ст. 95 ТК он на час короче"))
         if len(row.text.strip()) < 10:
             issues.append(Issue("warning", d.title, f"{_fmt(row.day)}: пустая или слишком короткая запись о работе"))
-    texts = Counter(_norm(r.text) for r in d.diary if len(r.text.strip()) >= 10)
+    # Повторы считаем внутри модуля: вводный инструктаж и итоги в начале и конце каждого ПМ — норма.
+    texts = Counter((r.module, _norm(r.text)) for r in d.diary if len(r.text.strip()) >= 10)
     repeated = [t for t, n in texts.items() if n > 2]
     if repeated:
-        issues.append(Issue("warning", d.title, f"Одинаковые записи повторяются в {len(repeated)} случаях — проверяющие это замечают"))
+        n = len(repeated)
+        what = "одна запись повторяется" if n == 1 else f"{n} записи повторяются" if n < 5 else f"{n} записей повторяются"
+        issues.append(Issue("warning", d.title, f"Одинаковые записи: {what} больше двух раз — проверяющие это замечают"))
     by_module: dict[str, float] = {}
     for row in d.diary:
         if row.module and row.hours:

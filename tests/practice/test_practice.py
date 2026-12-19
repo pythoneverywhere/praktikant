@@ -154,7 +154,12 @@ def client():
 
 def test_api_catalog_plan_fill_check(client):
     cat = client.get("/api/practice/catalog").json()
-    assert cat["specialties"][0]["code"] == "09.02.11" and cat["colleges"][0]["slug"] == "kct"
+    specs = {x["code"]: x for x in cat["specialties"]}
+    assert specs["09.02.11"]["modules"] and cat["colleges"][0]["slug"] == "kct"
+    assert specs["38.02.01"]["group"] == "Экономика и управление" and specs["38.02.01"]["modules"] == []
+    # направления, с которыми не работаем
+    assert not any(c[:2] in {"05", "14", "18", "20", "22", "24", "25", "26", "31", "32", "33", "34", "44", "49"} for c in specs)
+    assert "40.02.02" not in specs and "40.02.04" not in specs
 
     plan = client.post(
         "/api/practice/plan",
@@ -300,3 +305,43 @@ def test_custom_specialty_fill_via_api(client):
     # без названия специальности не из справочника — понятная ошибка
     bad = client.post("/api/practice/plan", json={"specialty": "09.02.99", "modules": [module]})
     assert bad.status_code == 400
+
+
+def test_catalog_specialty_without_modules_takes_them_from_blanks(client):
+    module = {"code": "ПМ.02", "name": "Ведение бухгалтерского учёта источников формирования активов",
+              "pk": [{"code": "ПК 2.1", "name": "Формировать бухгалтерские проводки"}],
+              "start": "2026-03-30", "end": "2026-04-10", "hours": 72}
+    res = client.post("/api/practice/plan", json={"specialty": "38.02.01", "modules": [module]})
+    assert res.status_code == 200, res.text
+    assert sum(d["hours"] for d in res.json()["modules"][0]["days"]) == 72
+    nameless = {**module, "name": ""}
+    assert client.post("/api/practice/plan", json={"specialty": "38.02.01", "modules": [nameless]}).status_code == 400
+
+
+def test_ai_daily_budget_falls_back_to_templates(client, monkeypatch):
+    from app.api import practice_routes as pr
+
+    monkeypatch.setattr(pr, "llm", lambda s: type("C", (), {"enabled": True})())
+    monkeypatch.setattr(pr.ai, "draft_diary", lambda *a, **k: (_ for _ in ()).throw(AssertionError("ИИ вызван сверх лимита")))
+    monkeypatch.setattr(pr, "ai_budget_allows", lambda *a: False)
+    body = {"specialty": "09.02.11", "module": {"code": "ПМ.01", "start": "2026-03-30", "end": "2026-03-31", "hours": 16,
+            "entries": [{"date": "2026-03-30", "hours": 8}, {"date": "2026-03-31", "hours": 8}]}}
+    res = client.post("/api/practice/diary-draft", json=body).json()
+    assert res["source"] == "template" and "лимит" in res["note"].lower()
+    check = client.post("/api/practice/check", files=[("files", ("a.docx", b"x", "application/octet-stream"))], data={"useAi": "true"})
+    assert check.status_code == 429
+
+
+def test_ai_budget_counts_per_ip_and_globally(monkeypatch):
+    from app.api import practice_routes as pr
+    from app.core.rate_limit import InMemoryRateLimiter
+
+    monkeypatch.setattr(pr, "limiter", InMemoryRateLimiter())
+    monkeypatch.setattr(pr, "get_client_ip", lambda r: "1.2.3.4")
+    settings = type("S", (), {"practice_ai_daily_budget": 1000})()
+    # разные аккаунты с одного IP упираются в лимит IP
+    results = [pr.ai_budget_allows(uid, None, settings) for uid in range(pr.AI_IP_DAILY + 5)]
+    assert results.count(True) == pr.AI_IP_DAILY
+    monkeypatch.setattr(pr, "get_client_ip", lambda r: "5.6.7.8")
+    settings.practice_ai_daily_budget = 0
+    assert not pr.ai_budget_allows(999, None, settings)

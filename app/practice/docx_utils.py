@@ -42,6 +42,15 @@ def load_docx(data: bytes) -> DocumentObject:
         raise DocxError("не удалось прочитать документ") from exc
 
 
+def unpacked_size(data: bytes) -> int:
+    """Размер .docx после распаковки (0, если это не zip) — для общего лимита на запрос."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            return sum(info.file_size for info in zf.infolist())
+    except Exception:  # noqa: BLE001
+        return 0
+
+
 def save_docx(doc: DocumentObject) -> bytes:
     buf = io.BytesIO()
     doc.save(buf)

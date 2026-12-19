@@ -13,7 +13,7 @@ from datetime import date, datetime
 
 from app.practice import ai
 from app.practice.calendar import MONTHS_GEN, hours_word, is_holiday, working_days
-from app.practice.catalog import module_of, specialties
+from app.practice.catalog import module_of, specialties, specialty
 from app.practice.docx_utils import DocxError, cell_text, full_text, iter_tables, load_docx, ptext, unique_cells, all_paragraphs
 from app.practice.filler import BLANK_RE, FIO, SUPERVISOR_RE, detect_kind, modules_in
 from app.practice.masking import Masker
@@ -404,6 +404,9 @@ def _check_diary(d: Extracted, periods: dict, declared: dict, six_day_week: bool
 def _check_pk(d: Extracted, specialty_code: str, issues: list[Issue]) -> None:
     if not d.modules or not specialty_code:
         return
+    spec = specialty(specialty_code)
+    if not spec or not spec["modules"]:
+        return  # модулей этой специальности нет в справочнике — сверять не с чем
     module = module_of(specialty_code, d.modules[0])
     if not module:
         issues.append(Issue("warning", d.title, f"{d.modules[0]} нет в справочнике специальности {specialty_code}"))

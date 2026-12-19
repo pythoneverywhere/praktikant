@@ -3,6 +3,7 @@
 Загруженные файлы и данные анкеты не сохраняются: обрабатываются в памяти и сразу отдаются обратно.
 """
 
+import asyncio
 import base64
 import io
 import json
@@ -28,7 +29,7 @@ from app.practice.analyzer import analyze_blanks
 from app.practice.calendar import plan_module
 from app.practice.catalog import college_files, colleges, module_of, normalize_module_code, public_catalog, specialty
 from app.practice.checker import check_documents
-from app.practice.docx_utils import MAX_DOCX_BYTES, DocxError
+from app.practice.docx_utils import MAX_DOCX_BYTES, DocxError, unpacked_size
 from app.practice.filler import FIELD_DESCRIPTIONS, DiaryEntry, FieldMapper, FillData, ModuleData, fill_document
 from app.services.llm_client import LLMClient, LLMError
 
@@ -37,6 +38,19 @@ router = APIRouter(prefix="/api/practice")
 limiter = InMemoryRateLimiter()
 
 MAX_FILES = 12
+MAX_UNPACKED_PER_REQUEST = 150 * 1024 * 1024
+DAY = 24 * 3600
+
+# Защита от абуза ИИ: кроме часовых лимитов — суточные на аккаунт, на IP (несколько аккаунтов с одного адреса)
+# и общий потолок на сервис (PRACTICE_AI_DAILY_BUDGET), чтобы никто не выжег оплаченные запросы.
+AI_USER_DAILY = 40
+AI_IP_DAILY = 60
+AI_BUDGET_NOTE = "Дневной лимит запросов к ИИ исчерпан"
+
+# Разбор .docx — тяжёлая работа (CPU и память). Одновременно — не больше HEAVY_JOBS, остальные ждут в очереди.
+HEAVY_JOBS = 4
+HEAVY_WAIT_SECONDS = 20
+_heavy = asyncio.Semaphore(HEAVY_JOBS)
 Short = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 Long = Annotated[str, StringConstraints(strip_whitespace=True, max_length=600)]
 
@@ -53,6 +67,31 @@ def visitor_key(
         return f"u{current_user_id(request, settings, token_manager, db)}"
     except HTTPException:
         return f"ip{get_client_ip(request)}"
+
+
+def ai_budget_allows(user_id: int, request: Request, settings: Settings) -> bool:
+    """Можно ли сейчас обратиться к ИИ: суточные лимиты на аккаунт, IP и весь сервис."""
+    ip = get_client_ip(request)
+    for key, count in ((f"ai-day:u{user_id}", AI_USER_DAILY), (f"ai-day:ip{ip}", AI_IP_DAILY),
+                       ("ai-day:all", settings.practice_ai_daily_budget)):
+        allowed, _ = limiter.allow(key, limit=count, window_seconds=DAY)
+        if not allowed:
+            if key == "ai-day:all":
+                logger.warning("practice AI daily budget exhausted (%s)", count)
+            return False
+    return True
+
+
+async def run_heavy(fn, *args):
+    """Тяжёлую обработку файлов — через очередь: при наплыве запросов сервер не упадёт по памяти."""
+    try:
+        await asyncio.wait_for(_heavy.acquire(), HEAVY_WAIT_SECONDS)
+    except TimeoutError as exc:
+        raise HTTPException(status_code=503, detail="Сейчас много обращений — попробуйте через минуту", headers={"Retry-After": "60"}) from exc
+    try:
+        return await run_in_threadpool(fn, *args)
+    finally:
+        _heavy.release()
 
 
 def limit(key: str, user_id: int | str, count: int, window: int, message: str) -> None:
@@ -142,8 +181,7 @@ def resolve_module(spec_code: str, m: "ModuleIn") -> tuple[str, str, list[dict[s
     mod = module_of(spec_code, norm)
     if mod:
         return norm, mod["name"], mod["pk"]
-    if specialty(spec_code):
-        raise HTTPException(status_code=400, detail=f"Модуль {m.code} не найден в специальности {spec_code}")
+    # Модули и ПК есть в справочнике не для всех специальностей — тогда берём их из бланков пользователя.
     if not m.name.strip():
         raise HTTPException(status_code=400, detail=f"{norm}: укажите название модуля")
     return norm, m.name.strip(), [{"code": x.code, "name": x.name} for x in m.pk if x.code]
@@ -161,6 +199,8 @@ async def read_uploads(files: list[UploadFile]) -> list[tuple[str, bytes]]:
         if len(data) > MAX_DOCX_BYTES:
             raise HTTPException(status_code=400, detail=f"«{name}»: файл больше 5 МБ")
         result.append((name, data))
+    if sum(unpacked_size(d) for _, d in result) > MAX_UNPACKED_PER_REQUEST:
+        raise HTTPException(status_code=400, detail="Файлы слишком большие после распаковки — загрузите их частями")
     return result
 
 
@@ -201,7 +241,12 @@ def plan(payload: PlanIn, visitor: str = Depends(visitor_key)):
 
 
 @router.post("/diary-draft")
-def diary_draft(payload: DiaryDraftIn, user_id: int = Depends(current_user_id), settings: Settings = Depends(settings_dep)):
+def diary_draft(
+    payload: DiaryDraftIn,
+    request: Request,
+    user_id: int = Depends(current_user_id),
+    settings: Settings = Depends(settings_dep),
+):
     spec_name = resolve_specialty(payload.specialty, payload.specialtyName)
     code, name, pk = resolve_module(payload.specialty, payload.module)
     days = [(e.date, e.hours) for e in payload.module.entries]
@@ -211,6 +256,9 @@ def diary_draft(payload: DiaryDraftIn, user_id: int = Depends(current_user_id), 
     if not client.enabled:
         return {"entries": ai.fallback_diary(pk, days), "source": "template", "note": "ИИ не подключён — подставлены шаблонные записи по ПК"}
     limit("diary-ai", user_id, 12, 3600, "Лимит черновиков от ИИ — 12 в час. Попробуйте позже")
+    if not ai_budget_allows(user_id, request, settings):
+        return {"entries": ai.fallback_diary(pk, days), "source": "template",
+                "note": f"{AI_BUDGET_NOTE} — подставлены шаблонные записи по ПК, их стоит отредактировать"}
     try:
         entries = ai.draft_diary(client, f"{payload.specialty} {spec_name}", code, name, pk, days, payload.orgActivity)
     except LLMError as exc:
@@ -225,6 +273,7 @@ def diary_draft(payload: DiaryDraftIn, user_id: int = Depends(current_user_id), 
 
 @router.post("/fill")
 async def fill(
+    request: Request,
     data: str = Form(...),
     files: list[UploadFile] = File(default=[]),
     user_id: int = Depends(current_user_id),
@@ -244,7 +293,7 @@ async def fill(
     else:
         blanks = await read_uploads(files)
         if not blanks:
-            raise HTTPException(status_code=400, detail="Загрузите бланки .docx или выберите колледж из списка")
+            raise HTTPException(status_code=400, detail="Загрузите свои бланки в формате .docx")
 
     modules = []
     for m in form.modules:
@@ -282,13 +331,13 @@ async def fill(
     client = llm(settings)
     if not form.college and client.enabled:
         allowed, _ = limiter.allow(f"fill-ai:{user_id}", limit=20, window_seconds=3600)
-        if allowed:
+        if allowed and ai_budget_allows(user_id, request, settings):
             known = [v for v in vars(fd).values() if isinstance(v, str) and len(v) >= 3]
 
             def mapper(slots: list[dict]) -> dict[int, str]:
                 return ai.map_fields(client, slots, FIELD_DESCRIPTIONS, known)
 
-    return await run_in_threadpool(build_package, blanks, fd, titles, bool(form.college), mapper)
+    return await run_heavy(build_package, blanks, fd, titles, bool(form.college), mapper)
 
 
 def build_package(
@@ -328,6 +377,7 @@ def build_package(
 
 @router.post("/check")
 async def check(
+    request: Request,
     files: list[UploadFile] = File(...),
     specialty_code: str = Form(default="", alias="specialty"),
     six_day_week: bool = Form(default=False, alias="sixDayWeek"),
@@ -338,13 +388,15 @@ async def check(
     limit("check", user_id, 30, 3600, "Слишком много проверок, попробуйте позже")
     if use_ai:
         limit("check-ai", user_id, 10, 3600, "Лимит проверок с ИИ — 10 в час. Можно проверить без ИИ")
+        if not ai_budget_allows(user_id, request, settings):
+            raise HTTPException(status_code=429, detail=f"{AI_BUDGET_NOTE}. Снимите галочку «ИИ» — проверка без него работает")
     uploads = await read_uploads(files)
     if not uploads:
         raise HTTPException(status_code=400, detail="Загрузите документы .docx")
     if specialty_code and not specialty(specialty_code[:20]):
         specialty_code = ""
     # Проверка (и запросы к ИИ) — в пуле потоков, чтобы не блокировать остальные запросы.
-    return await run_in_threadpool(
+    return await run_heavy(
         check_documents, uploads, specialty_code[:20], six_day_week, use_ai, llm(settings) if use_ai else None
     )
 
@@ -356,4 +408,4 @@ async def analyze(files: list[UploadFile] = File(...), visitor: str = Depends(vi
     uploads = await read_uploads(files)
     if not uploads:
         raise HTTPException(status_code=400, detail="Загрузите бланки .docx")
-    return await run_in_threadpool(analyze_blanks, uploads)
+    return await run_heavy(analyze_blanks, uploads)

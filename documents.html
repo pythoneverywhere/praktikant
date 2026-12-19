@@ -9,10 +9,37 @@
   <script src="theme.js?v=20261110"></script>
   <link rel="icon" type="image/png" href="./immages/Логотип.png">
   <link rel="preload" href="./fonts/inter-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="site.css?v=20261206b">
+  <link rel="stylesheet" href="site.css?v=20261219b">
   <style>
     /* Документы практики — DESIGN.md 1.9. Общие компоненты: site.css. */
+    @media (prefers-reduced-motion: no-preference) {
+      @keyframes docs-enter {
+        from { opacity: 0; translate: 0 14px; scale: .985; }
+      }
+      .docs-tabs, .gate:not([hidden]), .report.is-shown, .file-chip, .module {
+        animation: docs-enter .5s cubic-bezier(.22, 1, .36, 1);
+      }
+      .panel:not([hidden]) {
+        animation: docs-enter .35s cubic-bezier(.22, 1, .36, 1);
+      }
+    }
     .docs-tabs { margin-bottom: 24px; }
+    /* Поиск специальности */
+    .combo { position: relative; }
+    .combo-input { padding-right: 36px; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+      background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size: 5px 5px; background-repeat: no-repeat; text-overflow: ellipsis; }
+    .combo-list { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 6px); max-height: 320px; overflow-y: auto; overscroll-behavior: contain;
+      margin: 0; padding: 6px; list-style: none; background: var(--card-raised, var(--card-bg)); border: 1px solid var(--line-strong); border-radius: var(--r-btn);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28); }
+    .combo-list[hidden] { display: none; }
+    .combo-group { padding: 10px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+    .combo-opt { display: flex; gap: 10px; padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: 14px; line-height: 1.4; }
+    .combo-opt b { flex-shrink: 0; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--accent); }
+    .combo-opt.is-active, .combo-opt:hover { background: rgba(var(--tint), 0.06); }
+    .combo-opt[aria-selected="true"] b::after { content: " ✓"; }
+    .combo-opt mark { background: none; color: inherit; font-weight: 700; text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+    .combo-empty { padding: 12px 10px; font-size: 14px; color: var(--muted); }
+    .modules-hint { padding: 16px; border: 1px dashed var(--line-strong); border-radius: var(--r-btn); font-size: 14px; line-height: 1.5; color: var(--muted); }
     .docs-stack { display: flex; flex-direction: column; gap: 16px; }
     .panel[hidden] { display: none; }
     .card-panel h2 { margin-bottom: 6px; font-size: 20px; line-height: 1.3; font-weight: 600; letter-spacing: 0.2px; }
@@ -95,7 +122,7 @@
   </style>
   <link rel="stylesheet" href="theme.css?v=20261110">
   <link rel="stylesheet" href="motion.css?v=20261110">
-  <script src="motion.js?v=20261110" defer></script>
+  <script src="motion.js?v=20261219e" defer></script>
   <!-- Yandex.Metrika counter (без Вебвизора: на странице вводятся персональные данные) -->
   <script type="text/javascript">
     (function(m,e,t,r,i,k,a){
@@ -136,7 +163,7 @@
   </header>
 
   <main class="page-main page-main--narrow">
-    <div class="page-head">
+    <div class="page-head" data-reveal>
       <span class="eyebrow">Инструменты · бесплатно</span>
       <h1 class="page-title">Документы практики</h1>
       <p class="page-sub">Заполним бланки вашего колледжа и проверим готовые документы на ошибки: даты, часы, ФИО, компетенции.</p>
@@ -144,8 +171,8 @@
 
     <div id="app" hidden>
       <nav class="seg docs-tabs" aria-label="Режим">
-        <button class="seg-btn active" type="button" data-tab="fill"><svg><use href="#i-file"/></svg>Заполнить</button>
-        <button class="seg-btn" type="button" data-tab="check"><svg><use href="#i-check"/></svg>Проверить</button>
+        <button class="seg-btn active" type="button" data-tab="fill" aria-pressed="true"><svg><use href="#i-file"/></svg>Заполнить</button>
+        <button class="seg-btn" type="button" data-tab="check" aria-pressed="false"><svg><use href="#i-check"/></svg>Проверить</button>
       </nav>
 
       <div class="alert alert--err" id="error" role="alert"></div>
@@ -161,20 +188,18 @@
 
       <!-- ============ Заполнить ============ -->
       <form class="panel docs-stack" id="fillPanel" novalidate>
-        <section class="card-panel">
+        <section class="card-panel" data-reveal>
           <h2>1. Бланки</h2>
-          <p class="lead">Выберите колледж из библиотеки или загрузите бланки своего — мы найдём в них поля сами.</p>
-          <div class="fields-2">
-            <div class="field">
-              <label for="college">Колледж</label>
-              <select id="college"></select>
+          <p class="lead">Выберите специальность и загрузите свои бланки в формате .docx. Мы найдём в них поля для заполнения.</p>
+          <div class="field">
+            <label for="specialtySearch">Специальность</label>
+            <div class="combo">
+              <input id="specialtySearch" class="combo-input" type="text" role="combobox" aria-expanded="false" aria-controls="specialtyList" aria-autocomplete="list" autocomplete="off" placeholder="Начните вводить название или код">
+              <ul class="combo-list" id="specialtyList" role="listbox" hidden></ul>
             </div>
-            <div class="field">
-              <label for="specialty">Специальность</label>
-              <select id="specialty"></select>
-            </div>
+            <select id="specialty" hidden tabindex="-1" aria-hidden="true"></select>
           </div>
-          <div id="ownBlanks" hidden>
+          <div>
             <label class="drop" id="fillDrop">
               <input type="file" id="fillFiles" accept=".docx" multiple>
               <b>Перетащите бланки .docx или нажмите</b>
@@ -189,7 +214,7 @@
           </div>
         </section>
 
-        <section class="card-panel">
+        <section class="card-panel" data-reveal>
           <h2>2. Студент</h2>
           <p class="lead">Как в зачётке: эти данные попадут во все документы одинаково.</p>
           <div class="fields-3">
@@ -200,7 +225,7 @@
           <div class="field"><label for="collegeSupervisorFio">Руководитель практики от колледжа</label><input id="collegeSupervisorFio" maxlength="200" placeholder="Кузнецова А.А."></div>
         </section>
 
-        <section class="card-panel">
+        <section class="card-panel" data-reveal>
           <h2>3. Организация</h2>
           <p class="lead">Где проходите практику. Реквизиты нужны для договора — их можно взять с сайта организации или из выписки ЕГРЮЛ.</p>
           <div class="field"><label for="orgName">Название</label><input id="orgName" maxlength="200" placeholder="ООО «Ромашка»"></div>
@@ -220,7 +245,7 @@
           <div class="field"><label for="orgActivity">Чем занимается организация <span class="optional">— для черновика дневника</span></label><input id="orgActivity" maxlength="200" placeholder="Например: разработка сайтов и интернет-магазинов"><small>Без названий и имён: этот текст уходит в ИИ.</small></div>
         </section>
 
-        <section class="card-panel">
+        <section class="card-panel" data-reveal>
           <h2>4. Договор</h2>
           <p class="lead">Если дату и номер даёт колледж — оставьте пустыми, впишете от руки.</p>
           <div class="fields-2">
@@ -229,7 +254,7 @@
           </div>
         </section>
 
-        <section class="card-panel">
+        <section class="card-panel" data-reveal>
           <h2>5. Сроки и дневник</h2>
           <p class="lead">Отметьте модули, укажите даты и часы из приказа или методички. Мы разложим часы по рабочим дням с учётом выходных и праздников.</p>
           <label class="check-row" for="sixDayWeek"><input type="checkbox" id="sixDayWeek"><span>Шестидневная рабочая неделя (суббота — рабочий день)</span></label>
@@ -254,7 +279,7 @@
 
       <!-- ============ Проверить ============ -->
       <form class="panel docs-stack" id="checkPanel" novalidate hidden>
-        <section class="card-panel">
+        <section class="card-panel" data-reveal>
           <h2>Проверка документов</h2>
           <p class="lead">Загрузите заполненные документы одним комплектом — так мы сверим их между собой: ФИО, организацию, сроки, часы в дневнике, выходные и праздники, компетенции по ФГОС.</p>
           <label class="drop" id="checkDrop">
@@ -265,8 +290,12 @@
           <div class="file-list" id="checkFileList"></div>
           <div class="fields-2" style="margin-top:20px">
             <div class="field">
-              <label for="checkSpecialty">Специальность</label>
-              <select id="checkSpecialty"><option value="">Определить автоматически</option></select>
+              <label for="checkSpecialtySearch">Специальность</label>
+              <div class="combo">
+                <input id="checkSpecialtySearch" class="combo-input" type="text" role="combobox" aria-expanded="false" aria-controls="checkSpecialtyList" aria-autocomplete="list" autocomplete="off" placeholder="Определить автоматически">
+                <ul class="combo-list" id="checkSpecialtyList" role="listbox" hidden></ul>
+              </div>
+              <select id="checkSpecialty" hidden tabindex="-1" aria-hidden="true"><option value="">Определить автоматически</option></select>
             </div>
           </div>
           <label class="check-row" for="checkSixDay"><input type="checkbox" id="checkSixDay"><span>У меня шестидневная неделя</span></label>
@@ -331,7 +360,6 @@
     const GATE_TITLES = {
       fill: "Войдите, чтобы скачать документы",
       check: "Войдите, чтобы проверить документы",
-      ai: "Войдите, чтобы получить черновик дневника",
     };
     function requireLogin(action) {
       if (user) return true;
@@ -347,8 +375,8 @@
       if (!catalog) return;
       const draft = {
         tab: document.querySelector("[data-tab].active").dataset.tab,
-        college: $("college").value, specialty: $("specialty").value, sixDayWeek: $("sixDayWeek").checked,
-        customSpec: catalog.specialties.find((x) => x.custom) || null,
+        specialty: $("specialty").value, sixDayWeek: $("sixDayWeek").checked,
+        customSpec: catalog.specialties.find((x) => x.custom || x.fromBlanks) || null,
         fields: Object.fromEntries([...FIELDS, "orgActivity", "contractDate", "customSpecName"].map((f) => [f, $(f).value])),
         modules: [...document.querySelectorAll(".module")].map((box) => ({
           code: box.dataset.code, on: box.querySelector(".mod-on").checked,
@@ -360,13 +388,14 @@
       try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); } catch (_) { /* приватный режим */ }
     }
 
-    function restoreDraft() {
+    function restoreDraft(mode) {
       let draft = null;
       try { draft = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || "null"); sessionStorage.removeItem(DRAFT_KEY); } catch (_) { draft = null; }
       if (!draft) return false;
-      $("college").value = draft.college;
-      $("ownBlanks").hidden = draft.college !== "";
-      if (draft.customSpec) catalog.specialties.push(draft.customSpec);
+      if (draft.customSpec) {
+        catalog.specialties = catalog.specialties.filter((x) => x.code !== draft.customSpec.code);
+        catalog.specialties.unshift(draft.customSpec);
+      }
       renderSpecSelect(draft.specialty);
       renderModules();
       $("sixDayWeek").checked = draft.sixDayWeek;
@@ -382,16 +411,18 @@
         box.querySelector(".mod-hours").value = m.hours;
         if (m.days.length) renderDays(box, m.days);
       });
-      if (draft.tab === "check") document.querySelector('[data-tab="check"]').click();
-      const again = draft.tab === "check" || draft.college === ""
-        ? " Файлы выберите заново — браузер не позволяет их сохранить." : "";
-      showErr("Анкета восстановлена." + again, true);
+      if (!mode && draft.tab === "check") document.querySelector('[data-tab="check"]').click();
+      showErr("Анкета восстановлена. Выберите файлы заново — браузер не позволяет их сохранить.", true);
       return true;
     }
 
     // ---------- вкладки ----------
     document.querySelectorAll("[data-tab]").forEach((btn) => btn.addEventListener("click", () => {
-      document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("active", b === btn));
+      document.querySelectorAll("[data-tab]").forEach((b) => {
+        b.classList.toggle("active", b === btn);
+        b.setAttribute("aria-pressed", String(b === btn));
+      });
+      $("gate").hidden = true;
       $("fillPanel").hidden = btn.dataset.tab !== "fill";
       $("checkPanel").hidden = btn.dataset.tab !== "check";
       showErr("");
@@ -409,11 +440,86 @@
     bindDrop("fillDrop", "fillFiles", "fillFileList");
     bindDrop("checkDrop", "checkFiles", "checkFileList");
 
+    // ---------- поиск по списку (комбобокс поверх скрытого <select>) ----------
+    const norm = (t) => (t || "").toLowerCase().replace(/ё/g, "е");
+    function makeCombo(select, input, list) {
+      let active = -1;
+      let shown = [];
+      const label = (opt) => (opt ? opt.textContent : "");
+      const sync = () => { input.value = select.value || !select.options[0] || select.options[0].value ? label(select.selectedOptions[0]) : ""; };
+      const close = () => { list.hidden = true; input.setAttribute("aria-expanded", "false"); active = -1; };
+      const mark = (text, words) => {
+        let html = esc(text);
+        words.forEach((w) => {
+          const i = norm(text).indexOf(w);
+          if (w && i >= 0) html = esc(text.slice(0, i)) + "<mark>" + esc(text.slice(i, i + w.length)) + "</mark>" + esc(text.slice(i + w.length));
+        });
+        return html;
+      };
+      function render(query) {
+        const words = norm(query).split(/\s+/).filter(Boolean);
+        shown = [...select.options].filter((o) => words.every((w) => norm(o.textContent).includes(w)));
+        let group = null;
+        const html = [];
+        shown.forEach((o, i) => {
+          if (o.dataset.group && o.dataset.group !== group) { group = o.dataset.group; html.push(`<li class="combo-group" role="presentation">${esc(group)}</li>`); }
+          const name = o.dataset.name ?? o.textContent;
+          html.push(`<li class="combo-opt" role="option" id="${list.id}-${i}" data-i="${i}" aria-selected="${o.value === select.value}">`
+            + (o.value ? `<b>${esc(o.value)}</b>` : "") + `<span>${words.length === 1 ? mark(name, words) : esc(name)}</span></li>`);
+        });
+        list.innerHTML = html.join("") || `<li class="combo-empty">Ничего не нашли. Попробуйте часть названия или код, например «09.02»</li>`;
+        list.hidden = false;
+        input.setAttribute("aria-expanded", "true");
+        // Без запроса подсвечиваем и показываем выбранную специальность.
+        const current = words.length ? -1 : shown.findIndex((o) => o.value === select.value);
+        setActive(current >= 0 ? current : shown.length ? 0 : -1);
+      }
+      function setActive(i) {
+        active = i;
+        list.querySelectorAll(".combo-opt").forEach((li) => li.classList.toggle("is-active", Number(li.dataset.i) === i));
+        const li = list.querySelector(`[data-i="${i}"]`);
+        if (li) {
+          // прокручиваем только сам список, страница не сдвигается
+          if (li.offsetTop < list.scrollTop) list.scrollTop = li.offsetTop - 6;
+          else if (li.offsetTop + li.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = li.offsetTop + li.offsetHeight - list.clientHeight + 6;
+          input.setAttribute("aria-activedescendant", li.id);
+        }
+        else input.removeAttribute("aria-activedescendant");
+      }
+      function choose(i) {
+        const o = shown[i];
+        if (!o) return;
+        const changed = select.value !== o.value;
+        select.value = o.value;
+        sync(); close();
+        if (changed) select.dispatchEvent(new Event("change"));
+      }
+      const open = () => { if (list.hidden) { input.select(); render(""); } };
+      input.addEventListener("focus", open);
+      input.addEventListener("click", open);
+      input.addEventListener("input", () => render(input.value));
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowDown") { e.preventDefault(); if (list.hidden) render(""); else setActive(Math.min(active + 1, shown.length - 1)); }
+        else if (e.key === "ArrowUp") { e.preventDefault(); setActive(Math.max(active - 1, 0)); }
+        else if (e.key === "Enter") { if (!list.hidden) { e.preventDefault(); choose(active); } }
+        else if (e.key === "Escape") { sync(); close(); }
+      });
+      input.addEventListener("blur", () => setTimeout(() => { sync(); close(); }, 150));
+      list.addEventListener("mousedown", (e) => e.preventDefault());
+      list.addEventListener("click", (e) => { const li = e.target.closest(".combo-opt"); if (li) choose(Number(li.dataset.i)); });
+      select.addEventListener("change", sync);
+      return { sync };
+    }
+    let specCombo = null;
+    let checkCombo = null;
+
     // ---------- справочник ----------
     function currentSpec() { return catalog.specialties.find((s) => s.code === $("specialty").value); }
 
     function specOption(s) {
-      return `<option value="${esc(s.code)}">${esc(s.code)} ${esc(s.name)}${s.custom ? " (из ваших бланков)" : ""}</option>`;
+      const name = s.name + (s.custom ? " (из ваших бланков)" : "");
+      const group = s.custom ? "Из ваших бланков" : s.group || "";
+      return `<option value="${esc(s.code)}" data-name="${esc(name)}" data-group="${esc(group)}">${esc(s.code)} ${esc(name)}</option>`;
     }
 
     function renderSpecSelect(selected) {
@@ -422,14 +528,17 @@
       const spec = currentSpec();
       $("customSpecField").hidden = !(spec && spec.custom);
       if (spec && spec.custom) $("customSpecName").value = spec.name;
+      if (specCombo) specCombo.sync();
     }
 
     function renderSelects() {
-      $("college").innerHTML = catalog.colleges.map((c) => `<option value="${esc(c.slug)}">${esc(c.name)}</option>`).join("")
-        + `<option value="">Другой колледж — загружу свои бланки</option>`;
-      renderSpecSelect();
-      $("checkSpecialty").innerHTML = `<option value="">Определить автоматически</option>` + catalog.specialties.map(specOption).join("");
-      $("college").addEventListener("change", () => { $("ownBlanks").hidden = $("college").value !== ""; });
+      // Своя специальность по умолчанию — первая с модулями в справочнике, остальные ищут поиском.
+      renderSpecSelect((catalog.specialties.find((x) => x.modules.length) || catalog.specialties[0]).code);
+      $("checkSpecialty").innerHTML = `<option value="" data-name="Определить автоматически">Определить автоматически</option>` + catalog.specialties.map(specOption).join("");
+      specCombo = makeCombo($("specialty"), $("specialtySearch"), $("specialtyList"));
+      checkCombo = makeCombo($("checkSpecialty"), $("checkSpecialtySearch"), $("checkSpecialtyList"));
+      specCombo.sync();
+      checkCombo.sync();
       $("specialty").addEventListener("change", () => { renderSpecSelect($("specialty").value); renderModules(); });
       $("fillFiles").addEventListener("change", analyzeBlanks);
       if (!catalog.aiEnabled) {
@@ -438,12 +547,19 @@
       }
     }
 
+    // Модули правятся вручную, если они пришли из бланков: специальность не из справочника или без модулей в нём.
+    const editableModules = (spec) => Boolean(spec.custom || spec.fromBlanks);
+
     function renderModules() {
       const spec = currentSpec();
+      if (!spec.modules.length) {
+        $("modules").innerHTML = `<div class="modules-hint">Модули и компетенции этой специальности возьмём из ваших бланков: загрузите их в шаге 1, и здесь появятся модули со сроками.</div>`;
+        return;
+      }
       $("modules").innerHTML = spec.modules.map((m) => `
         <div class="card-inner module" data-code="${esc(m.code)}">
           <div class="module-head">
-            ${spec.custom
+            ${editableModules(spec)
               ? `<label class="check-row"><input type="checkbox" class="mod-on" checked><span style="flex:1"><b>${esc(m.code)}</b>
                    <input class="mod-name" maxlength="200" value="${esc(m.name)}" placeholder="Название модуля" aria-label="Название ${esc(m.code)}">
                    <span class="pk-note">${m.pk.length ? `Компетенций из бланков: ${m.pk.length}` : "Компетенции в бланках не найдены — черновик дневника будет общим"}</span></span></label>`
@@ -479,7 +595,7 @@
       const note = $("analyzeNote");
       note.style.display = "none";
       const files = [...$("fillFiles").files];
-      if (!files.length || $("college").value !== "") return;
+      if (!files.length) return;
       const fd = new FormData();
       files.forEach((f) => fd.append("files", f));
       note.className = "alert alert--ok"; note.textContent = "Разбираем бланки…"; note.style.display = "block";
@@ -490,11 +606,18 @@
         note.textContent = "В бланках не нашли модулей практики — выберите специальность из списка и заполните сроки вручную.";
         return;
       }
-      const code = (res.specialty && res.specialty.code) || "—";
-      if (!res.inCatalog) {
-        catalog.specialties = catalog.specialties.filter((s) => !s.custom);
-        catalog.specialties.push({ code, name: (res.specialty && res.specialty.name) || "", custom: true,
-          modules: res.modules.map((m) => ({ code: m.code, name: m.name, pk: m.pk || [] })) });
+      const blankModules = res.modules.map((m) => ({ code: m.code, name: m.name, pk: m.pk || [] }));
+      // Код из бланков; если в бланках его нет — модули относятся к выбранной специальности.
+      const code = (res.specialty && res.specialty.code) || currentSpec().code;
+      catalog.specialties = catalog.specialties.filter((s) => !s.custom || s.code === code);
+      let spec = catalog.specialties.find((s) => s.code === code);
+      if (!spec) {
+        spec = { code, name: (res.specialty && res.specialty.name) || "", custom: true, modules: [] };
+        catalog.specialties.unshift(spec);
+      }
+      if (spec.custom || spec.fromBlanks || !spec.modules.length) {
+        spec.modules = blankModules;
+        if (!spec.custom) spec.fromBlanks = true;
       }
       renderSpecSelect(code);
       renderModules();
@@ -514,7 +637,7 @@
     function moduleInput(box) {
       const spec = currentSpec();
       const extra = {};
-      if (spec.custom) {
+      if (editableModules(spec)) {
         const m = spec.modules.find((x) => x.code === box.dataset.code) || { pk: [] };
         extra.name = box.querySelector(".mod-name").value.trim();
         extra.pk = m.pk;
@@ -554,7 +677,7 @@
         </div>`;
       }).join("");
       box.querySelectorAll(".day-row input").forEach((i) => i.addEventListener("input", () => updateTotal(box)));
-      box.querySelector(".mod-ai").hidden = days.length === 0;
+      box.querySelector(".mod-ai").hidden = !user || days.length === 0;
       updateTotal(box);
     }
 
@@ -579,7 +702,7 @@
       box.querySelector(".mod-plan").addEventListener("click", () => planModule(box));
       box.querySelector(".mod-hours").addEventListener("input", () => updateTotal(box));
       box.querySelector(".mod-ai").addEventListener("click", async (e) => {
-        if (!requireLogin("ai")) return;
+        if (!user) return;
         const btn = e.currentTarget;
         const days = readDays(box);
         if (days.some((d) => d.text) && !confirm("Заменить уже написанные записи черновиком?")) return;
@@ -589,7 +712,12 @@
           body: { ...specPayload(), orgActivity: $("orgActivity").value, module: { ...moduleInput(box), entries: days } },
         });
         busy(btn, false);
-        if (!res.ok && /авториз|Сессия/i.test(res.error)) { user = null; requireLogin("ai"); return; }
+        if (!res.ok && /авториз|Сессия/i.test(res.error)) {
+          user = null;
+          document.querySelectorAll(".mod-ai").forEach((button) => { button.hidden = true; });
+          showErr("Не удалось создать черновик. Записи можно заполнить вручную.");
+          return;
+        }
         if (!res.ok) { showErr(res.error); return; }
         showErr(res.note || "", true);
         renderDays(box, days.map((d, i) => ({ ...d, text: res.entries[i] || d.text })));
@@ -634,22 +762,21 @@
       e.preventDefault();
       showErr("");
       if (!requireLogin("fill")) return;
+      const files = [...$("fillFiles").files];
+      if (!files.length) { showErr("Загрузите свои бланки в формате .docx"); return; }
       const boxes = [...document.querySelectorAll(".module")].filter((b) => b.querySelector(".mod-on").checked);
+      if (!currentSpec().modules.length) { showErr("В бланках не нашли модулей практики — проверьте, что загружены дневник или аттестационные листы"); return; }
       if (!boxes.length) { showErr("Отметьте хотя бы один модуль"); return; }
       for (const box of boxes) {
         if (!box.querySelector(".day-row") && !(await planModule(box))) return;
       }
-      const data = { college: $("college").value, ...specPayload(), sixDayWeek: $("sixDayWeek").checked };
+      const data = { ...specPayload(), sixDayWeek: $("sixDayWeek").checked };
       FIELDS.forEach((f) => { data[f] = $(f).value.trim(); });
       data.contractDate = $("contractDate").value || null;
       data.modules = boxes.map((box) => ({ ...moduleInput(box), entries: readDays(box) }));
       const fd = new FormData();
       fd.append("data", JSON.stringify(data));
-      if (!data.college) {
-        const files = [...$("fillFiles").files];
-        if (!files.length) { showErr("Загрузите бланки .docx своего колледжа"); return; }
-        files.forEach((f) => fd.append("files", f));
-      }
+      files.forEach((f) => fd.append("files", f));
       const btn = $("fillBtn");
       busy(btn, true);
       const res = await postForm("/api/practice/fill", fd);
@@ -711,7 +838,9 @@
       catalog = res;
       renderSelects();
       renderModules();
-      restoreDraft();
+      const mode = new URLSearchParams(location.search).get("mode");
+      if (mode === "check") document.querySelector('[data-tab="check"]').click();
+      restoreDraft(mode);
     })();
   </script>
 </body>

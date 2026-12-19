@@ -61,6 +61,7 @@ def public_catalog() -> dict[str, Any]:
             {
                 "code": code,
                 "name": spec["name"],
+                "group": spec.get("group", ""),
                 "modules": [{"code": m["code"], "name": m["name"], "pk": m["pk"]} for m in spec["modules"]],
             }
             for code, spec in specialties().items()

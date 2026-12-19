@@ -75,6 +75,8 @@ class Settings(BaseSettings):
     llm_timeout_seconds: int = 45
     # low / medium / high; пусто = не передавать. «low» у Gemini через шлюз отключает скрытые размышления.
     llm_reasoning_effort: str = "low"
+    # Потолок запросов к ИИ из инструментов документов за сутки на весь сервис (защита бюджета от абуза).
+    practice_ai_daily_budget: int = 1500
 
     @property
     def payments_enabled(self) -> bool:

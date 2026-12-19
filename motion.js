@@ -6,7 +6,7 @@
 
   /* ---------- Появление блоков при прокрутке ---------- */
   var REVEAL =
-    ".hero-text, .hero-card, .section .eyebrow, .section .title, .section .subtitle," +
+    "[data-reveal], .hero-text, .hero-card, .section .eyebrow, .section .title, .section .subtitle," +
     ".about-wrap, .about-feature, .compare-wrap, .step, .faq-item, .contact," +
     ".auth-card, body > .card, .wrap > h1, .stat, .sub-card, .ref-card";
 
@@ -40,7 +40,7 @@
           }, delay + 1000);
         });
       },
-      { threshold: 0.12, rootMargin: "0px 0px -6% 0px" }
+      { threshold: document.querySelector(".docs-stack") ? 0 : 0.12, rootMargin: "0px 0px -6% 0px" }
     );
     els.forEach(function (el) {
       io.observe(el);
@@ -135,7 +135,58 @@
     })(start);
   }
 
+  // Плашка перемещается независимо от размеров и положения кнопок.
+  function setupSegments() {
+    document.querySelectorAll(".seg").forEach(function (group) {
+      var buttons = group.querySelectorAll(".seg-btn");
+      if (!buttons.length) return;
+      var links = group.classList.contains("doc-links");
+      var hovered = null;
+      function update() {
+        var selected = links
+          ? group.querySelector(".seg-btn:focus-visible") || buttons[0]
+          : group.querySelector(".seg-btn.active");
+        var active = hovered || selected;
+        if (!active || !active.offsetWidth) return;
+        group.style.setProperty("--seg-left", active.offsetLeft + "px");
+        group.style.setProperty("--seg-top", active.offsetTop + "px");
+        group.style.setProperty("--seg-width", active.offsetWidth + "px");
+        group.style.setProperty("--seg-height", active.offsetHeight + "px");
+        group.classList.add("sliding");
+        if (links) buttons.forEach(function (button) {
+          button.classList.toggle("active", button === active);
+        });
+      }
+      if (links) {
+        buttons.forEach(function (button) {
+          button.addEventListener("pointerenter", function (event) {
+            if (event.pointerType === "touch") return;
+            hovered = button;
+            update();
+          });
+        });
+        group.addEventListener("pointerleave", function () {
+          hovered = null;
+          update();
+        });
+        group.addEventListener("focusin", update);
+        group.addEventListener("focusout", update);
+      } else {
+        var observer = new MutationObserver(update);
+        buttons.forEach(function (button) {
+          observer.observe(button, { attributes: true, attributeFilter: ["class"] });
+        });
+      }
+      if ("ResizeObserver" in window) {
+        var resize = new ResizeObserver(update);
+        buttons.forEach(function (button) { resize.observe(button); });
+      }
+      update();
+    });
+  }
+
   function init() {
+    setupSegments();
     setupReveal();
     setupRipple();
     setupHeader();

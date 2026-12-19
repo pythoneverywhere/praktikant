@@ -10,7 +10,7 @@
   <script src="theme.js?v=20261110"></script>
   <meta name="description" content="Закрываем производственную практику онлайн: любая специальность, любой курс. Тарифы: базовый, продвинутый и максимальный. Быстро, официально, дистанционно.">
   <link rel="preload" href="./fonts/inter-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="site.css?v=20261206b">
+  <link rel="stylesheet" href="site.css?v=20261219b">
   <style>
     /* Правила — DESIGN.md, раздел 1 (утверждено 05.12.2026). Общие: site.css. */
 
@@ -555,8 +555,18 @@
     .consult-main p { margin-top: 8px; font-size: 16px; line-height: 1.5; color: var(--muted); max-width: 560px; }
     .consult-side .side-title { font-size: 18px; line-height: 1.4; font-weight: 600; }
     /* Бесплатные инструменты перед тарифами: та же карточка, что консультация (добавлено 19.12.2026) */
-    .free-section { padding-top: 0; }
-    .consult.free-card { margin-top: 0; }
+    @media (min-width: 880px) and (max-width: 1199px) {
+      #navbar { gap: 12px; padding-inline: 16px; }
+      #navbar .nav-links, #navbar .nav-actions { gap: 4px; }
+      #navbar .nav-link { padding-inline: 4px; }
+    }
+    .doc-links { align-self: center; width: min(100%, 320px); }
+    .doc-links a { flex: 1 1 0; padding-inline: 4px; text-decoration: none; }
+    .free-card .plan-name { font-size: clamp(26px, 3vw, 36px); }
+    @media (max-width: 1063px) {
+      .consult.free-card { margin-inline: 0; gap: 0; }
+    }
+    .consult.free-card { margin-top: 24px; }
     .free-card .eyebrow { display: block; margin-bottom: 8px; }
     .free-card .cta-note { text-align: center; }
     @media (min-width: 1064px) {
@@ -608,7 +618,7 @@
   </style>
   <link rel="stylesheet" href="theme.css?v=20261110">
   <link rel="stylesheet" href="motion.css?v=20261110">
-  <script src="motion.js?v=20261110" defer></script>
+  <script src="motion.js?v=20261219d" defer></script>
   <!-- Yandex.Metrika counter -->
   <script type="text/javascript">
     (function(m,e,t,r,i,k,a){
@@ -639,6 +649,7 @@
         <img class="brand-full" src="./immages/Название.png" alt="Практикант Ру" width="138" height="32">
       </a>
       <div class="nav-links" id="navLinks">
+        <a class="nav-link" href="#free">Документы</a>
         <a class="nav-link" href="#about">О нас</a>
         <a class="nav-link" href="#how">Как это работает</a>
         <a class="nav-link" href="#pricing">Тарифы</a>
@@ -685,7 +696,7 @@
       <div class="cta-group">
         <div class="cta-buttons">
           <a class="btn btn--gold" href="#pricing">Выбрать тариф<svg class="arrow"><use href="#i-arrow"/></svg></a>
-          <a class="btn btn--dark" href="documents.html">Проверить документы бесплатно</a>
+          <a class="btn btn--dark" href="documents.html?mode=check">Проверить документы бесплатно</a>
         </div>
         <span class="cta-note">от 950 ₽ в неделю</span>
       </div>
@@ -818,27 +829,6 @@
       </div>
     </section>
 
-    <!-- Бесплатные инструменты -->
-    <section class="section section-wrap free-section" id="free">
-      <div class="consult free-card">
-        <div class="consult-main">
-          <span class="eyebrow">Бесплатно</span>
-          <strong class="plan-name">Не готовы платить? Начните бесплатно</strong>
-          <p>Заполним бланки вашего колледжа и проверим готовые документы — без оплаты, нужна только регистрация.</p>
-          <ul class="plan-list">
-            <li><svg><use href="#i-check"/></svg>Автозаполнение договора, дневника и аттестационных листов — часы разложатся по рабочим дням с учётом праздников.</li>
-            <li><svg><use href="#i-check"/></svg>Проверка комплекта на ошибки: даты, часы, ФИО, компетенции по ФГОС.</li>
-            <li><svg><use href="#i-check"/></svg>Черновик дневника по компетенциям вашего модуля.</li>
-          </ul>
-        </div>
-        <div class="consult-side">
-          <span class="side-title">Документы практики</span>
-          <a class="btn btn--gold btn--block" href="documents.html">Попробовать бесплатно<svg class="arrow"><use href="#i-arrow"/></svg></a>
-          <span class="cta-note">Файлы и данные анкеты не сохраняем</span>
-        </div>
-      </div>
-    </section>
-
     <!-- Тарифы -->
     <section class="section section-wrap" id="pricing">
       <div class="section-head section-head--tight">
@@ -915,6 +905,22 @@
           <a class="link-arrow" href="mailto:info@online-praktikant.ru">info@online-praktikant.ru<svg><use href="#i-arrow"/></svg></a>
         </div>
       </div>
+
+      <section class="consult free-card" id="free" aria-labelledby="docsTitle">
+        <div class="consult-main">
+          <span class="eyebrow">Бесплатно</span>
+          <h2 class="plan-name" id="docsTitle">Документы для практики</h2>
+          <p>Загрузите свои бланки в формате .docx. По данным анкеты мы заполним договор, дневник и аттестационные листы.</p>
+          <p>Уже всё заполнили? Загрузите комплект, и мы сверим ФИО, даты, часы и компетенции.</p>
+        </div>
+        <div class="consult-side">
+          <nav class="seg doc-links" aria-label="Действия с документами">
+            <a class="seg-btn" href="documents.html?mode=fill">Заполнить</a>
+            <a class="seg-btn" href="documents.html?mode=check">Проверить</a>
+          </nav>
+          <span class="cta-note">Для скачивания и проверки нужен аккаунт</span>
+        </div>
+      </section>
     </section>
 
     <!-- Сравнение -->

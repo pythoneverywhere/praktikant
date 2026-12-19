@@ -14,6 +14,7 @@ node_modules/
 
 # Локальные данные и бэкапы
 data/
+!app/practice/data/
 backup-*/
 
 # IDE / OS

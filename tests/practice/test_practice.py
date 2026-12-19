@@ -195,3 +195,108 @@ def test_api_rejects_non_docx(client):
     assert res.status_code == 400
     res = client.post("/api/practice/check", files=[("files", ("a.docx", b"not a zip", "application/octet-stream"))])
     assert res.status_code == 200 and res.json()["summary"]["error"] == 1
+
+
+# ---------- свои бланки: разбор и ИИ-разметка ----------
+def relabel_specialty(content: bytes, old: str = "09.02.11", new: str = "09.02.99") -> bytes:
+    """Копия бланка с кодом специальности, которой нет в справочнике."""
+    from app.practice.docx_utils import all_paragraphs, load_docx, save_docx
+
+    doc = load_docx(content)
+    for p in all_paragraphs(doc):
+        for r in p.runs:
+            if old in r.text:
+                r.text = r.text.replace(old, new)
+    return save_docx(doc)
+
+
+def test_analyze_blanks_without_catalog():
+    from app.practice.analyzer import analyze_blanks
+
+    files = [(n, relabel_specialty(c)) for n, c in college_files("kct")]
+    r = analyze_blanks(files)
+    assert r["specialty"]["code"] == "09.02.99" and not r["inCatalog"]
+    assert r["specialty"]["name"].startswith("Разработка и управление")
+    mods = {m["code"]: m for m in r["modules"]}
+    assert set(mods) == {"ПМ.01", "ПМ.02", "ПМ.03"}
+    assert mods["ПМ.01"]["name"] == "Разработка, администрирование и защита баз данных"
+    assert mods["ПМ.01"]["start"] == "2026-03-30" and mods["ПМ.01"]["hours"] == 72
+    assert [p["code"] for p in mods["ПМ.03"]["pk"]] == [f"ПК 3.{i}" for i in range(1, 8)]
+
+
+def foreign_blank() -> bytes:
+    import docx
+
+    from app.practice.docx_utils import save_docx
+
+    d = docx.Document()
+    for line in ["Обучающийся: ____________________", "Наставник от организации ____________________",
+                 "Объём практики ______ часов", "Оценка __________", "Подпись наставника __________ М.П."]:
+        d.add_paragraph(line)
+    return save_docx(d)
+
+
+def test_mapper_fills_unknown_labels_and_never_sees_values():
+    data = sample_data()
+    data.modules = data.modules[:1]
+    seen = []
+
+    def fake_mapper(slots):
+        seen.extend(slots)
+        by_label = {"Обучающийся:": "student_fio", "Наставник от организации": "org_supervisor_fio", "Объём практики": "practice_hours"}
+        return {s["id"]: by_label.get(s["before"], "skip") for s in slots}
+
+    r = fill_document("f.docx", foreign_blank(), data, fake_mapper)
+    text = docx_text(r.content)
+    assert "Обучающийся: Иванов Иван Иванович" in text
+    assert "Наставник от организации Сидоров С.С." in text
+    assert "Объём практики 72 часов" in text  # слово «часов» уже в бланке
+    assert "Оценка __________" in text and "Подпись наставника __________" in text
+    assert [s["before"] for s in seen] == ["Обучающийся:", "Наставник от организации", "Объём практики"]
+    assert "Иванов" not in json.dumps(seen, ensure_ascii=False)
+
+
+def test_mapper_failure_keeps_document():
+    def broken(_slots):
+        raise RuntimeError("network down")
+
+    r = fill_document("f.docx", foreign_blank(), sample_data(), broken)
+    assert r.content and "недоступна" in r.ai_note and "network" not in r.ai_note
+
+
+def test_map_fields_uses_cache(monkeypatch):
+    from app.practice import ai
+    from app.practice.filler import FIELD_DESCRIPTIONS
+
+    calls = []
+
+    def fake_send(client, prompt, temperature, user_part):
+        calls.append(user_part)
+        return {"map": [{"id": 0, "field": "student_fio"}, {"id": 1, "field": "bogus"}]}
+
+    monkeypatch.setattr(ai, "_send", fake_send)
+    ai._FIELD_CACHE.clear()
+    slots = [{"id": 0, "before": "Слушатель курсов:", "after": ""}, {"id": 1, "before": "Что-то ещё", "after": ""}]
+    assert ai.map_fields(None, slots, FIELD_DESCRIPTIONS, []) == {0: "student_fio"}
+    assert ai.map_fields(None, slots, FIELD_DESCRIPTIONS, []) == {0: "student_fio"}
+    assert len(calls) == 1  # второй раз — из кеша, неизвестный ключ закеширован как skip
+
+
+def test_custom_specialty_fill_via_api(client):
+    files = [(n, relabel_specialty(c)) for n, c in college_files("kct")]
+    analysis = client.post("/api/practice/analyze", files=[("files", (n, c, "application/octet-stream")) for n, c in files]).json()
+    m1 = next(m for m in analysis["modules"] if m["code"] == "ПМ.01")
+    module = {"code": "ПМ.01", "name": m1["name"], "pk": m1["pk"], "start": m1["start"], "end": m1["end"], "hours": m1["hours"]}
+    spec = {"specialty": "09.02.99", "specialtyName": analysis["specialty"]["name"]}
+    plan = client.post("/api/practice/plan", json={**spec, "modules": [module]}).json()
+    days = plan["modules"][0]["days"]
+    module["entries"] = [{**d, "text": "Работа"} for d in days]
+    form = {"college": "", **spec, "studentFio": "Иванов Иван Иванович", "modules": [module]}
+    res = client.post("/api/practice/fill", data={"data": json.dumps(form, ensure_ascii=False)},
+                      files=[("files", (n, c, "application/octet-stream")) for n, c in files])
+    assert res.status_code == 200, res.text
+    names = zipfile.ZipFile(io.BytesIO(base64.b64decode(res.json()["zip"]))).namelist()
+    assert "diary.docx" in names and "attestation_pm01.docx" in names and "attestation_pm02.docx" not in names
+    # без названия специальности не из справочника — понятная ошибка
+    bad = client.post("/api/practice/plan", json={"specialty": "09.02.99", "modules": [module]})
+    assert bad.status_code == 400

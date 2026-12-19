@@ -1,4 +1,4 @@
-"""Задачи ИИ: черновик записей дневника и смысловая проверка дневника.
+"""Задачи ИИ: черновик записей дневника, смысловая проверка дневника, разметка полей незнакомых бланков.
 
 Единственная точка, откуда текст уходит во внешнюю модель. Правила:
 - в запрос попадают только специальность, модуль, ПК, даты/часы и замаскированный текст;
@@ -7,8 +7,12 @@
 - в лог пишется ровно то, что ушло в модель (уже без персональных данных).
 """
 
+import hashlib
 import json
 import logging
+import re
+import threading
+from collections import OrderedDict
 from datetime import date
 from typing import Any
 
@@ -24,8 +28,10 @@ SYSTEM = (
 )
 
 
-def _send(client: LLMClient, prompt: str, temperature: float) -> Any:
-    if not looks_clean(prompt):
+def _send(client: LLMClient, prompt: str, temperature: float, user_part: str) -> Any:
+    """user_part — то, что пришло от пользователя (уже замаскированное): его и проверяем на ПД.
+    Служебный текст запроса (описания полей, ПК) не проверяется — в нём есть «И.О. Фамилия» как подпись поля."""
+    if not looks_clean(user_part):
         raise LLMError("Запрос не отправлен: в тексте остались похожие на персональные данные фрагменты")
     logger.info("LLM request (masked, %d chars): %s", len(prompt), prompt[:2000])
     reply = client.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}], temperature=temperature)
@@ -67,7 +73,7 @@ def draft_diary(
         'Формат ответа: {"entries": ["…", "…"]}\n\n'
         f"Данные:\n{json.dumps(payload, ensure_ascii=False, indent=1)}"
     )
-    data = _send(client, prompt, temperature=0.7)
+    data = _send(client, prompt, temperature=0.7, user_part=activity)
     entries = data.get("entries") if isinstance(data, dict) else data
     if not isinstance(entries, list):
         raise LLMError("ИИ вернул записи в неожиданном формате")
@@ -115,7 +121,7 @@ def review_diary(client: LLMClient, masker: Masker, module_title: str, pk: list[
         f"Модуль: {module_title}\nПК: {json.dumps([f'{x['code']} {x['name']}' for x in pk], ensure_ascii=False)}\n"
         f"Записи: {json.dumps(rows, ensure_ascii=False)}"
     )
-    data = _send(client, prompt, temperature=0.2)
+    data = _send(client, prompt, temperature=0.2, user_part=json.dumps(rows, ensure_ascii=False))
     issues = data.get("issues") if isinstance(data, dict) else data
     if not isinstance(issues, list):
         return []
@@ -130,4 +136,65 @@ def review_diary(client: LLMClient, masker: Masker, module_title: str, pk: list[
                 "advice": masker.unmask(str(item.get("совет") or item.get("advice") or "")),
             }
         )
+    return result
+
+
+# ---------- разметка полей незнакомых бланков ----------
+# Кеш «подпись → поле»: бланк одного колледжа размечается один раз на всех студентов.
+_FIELD_CACHE: "OrderedDict[str, str]" = OrderedDict()
+_FIELD_CACHE_MAX = 5000
+_cache_lock = threading.Lock()
+
+
+def _slot_key(before: str, after: str) -> str:
+    norm = re.sub(r"\s+", " ", f"{before[-80:]}|{after[:40]}".lower()).strip()
+    return hashlib.sha1(norm.encode("utf-8")).hexdigest()
+
+
+def map_fields(client: LLMClient, slots: list[dict], fields: dict[str, str], known_values: list[str]) -> dict[int, str]:
+    """Сопоставляет пустые линии бланка с полями анкеты. Возвращает {id линии: ключ поля}."""
+    result: dict[int, str] = {}
+    pending: list[dict] = []
+    with _cache_lock:
+        for s in slots:
+            key = _slot_key(s["before"], s["after"])
+            if key in _FIELD_CACHE:
+                _FIELD_CACHE.move_to_end(key)
+                if _FIELD_CACHE[key] in fields:
+                    result[s["id"]] = _FIELD_CACHE[key]
+            else:
+                pending.append(s)
+    if not pending:
+        return result
+    masker = Masker()
+    for v in known_values:
+        masker.add_known(v, "ДАННЫЕ")
+    rows = [{"id": s["id"], "до": masker.mask(s["before"]), "после": masker.mask(s["after"])} for s in pending]
+    prompt = (
+        "Это пустые линии «…» из бланка документа практики (договор, дневник, аттестационный лист, характеристика). "
+        "Для каждой линии по тексту до и после неё определи, какое поле анкеты туда вписывается.\n"
+        "Правила:\n"
+        "- используй только ключи из списка полей;\n"
+        "- если линия для подписи, оценки, отметки руководителя, свободного текста или ты не уверен — ключ \"skip\";\n"
+        "- одно поле может подходить нескольким линиям.\n"
+        'Формат ответа: {"map": [{"id": 0, "field": "org_name"}]}\n\n'
+        f"Поля: {json.dumps(fields, ensure_ascii=False)}\n"
+        f"Линии: {json.dumps(rows, ensure_ascii=False)}"
+    )
+    data = _send(client, prompt, temperature=0.0, user_part=json.dumps(rows, ensure_ascii=False))
+    items = data.get("map") if isinstance(data, dict) else data
+    answered: dict[int, str] = {}
+    for item in items if isinstance(items, list) else []:
+        if isinstance(item, dict) and isinstance(item.get("id"), int):
+            answered[item["id"]] = str(item.get("field") or "skip")
+    with _cache_lock:
+        for s in pending:
+            field_key = answered.get(s["id"], "skip")
+            if field_key not in fields:
+                field_key = "skip"
+            _FIELD_CACHE[_slot_key(s["before"], s["after"])] = field_key
+            if field_key != "skip":
+                result[s["id"]] = field_key
+        while len(_FIELD_CACHE) > _FIELD_CACHE_MAX:
+            _FIELD_CACHE.popitem(last=False)
     return result

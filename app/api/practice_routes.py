@@ -1,4 +1,4 @@
-"""API документов практики: справочник, расчёт дней, черновик дневника (ИИ), автозаполнение и проверка .docx.
+"""API документов практики: справочник, разбор бланков, расчёт дней, черновик дневника (ИИ), автозаполнение и проверка .docx.
 
 Загруженные файлы и данные анкеты не сохраняются: обрабатываются в памяти и сразу отдаются обратно.
 """
@@ -20,11 +20,12 @@ from app.api.deps import current_user_id, settings_dep
 from app.core.config import Settings
 from app.core.rate_limit import InMemoryRateLimiter
 from app.practice import ai
+from app.practice.analyzer import analyze_blanks
 from app.practice.calendar import plan_module
 from app.practice.catalog import college_files, colleges, module_of, normalize_module_code, public_catalog, specialty
 from app.practice.checker import check_documents
 from app.practice.docx_utils import MAX_DOCX_BYTES, DocxError
-from app.practice.filler import DiaryEntry, FillData, ModuleData, fill_document
+from app.practice.filler import FIELD_DESCRIPTIONS, DiaryEntry, FieldMapper, FillData, ModuleData, fill_document
 from app.services.llm_client import LLMClient, LLMError
 
 logger = logging.getLogger(__name__)
@@ -49,8 +50,16 @@ class DiaryEntryIn(BaseModel):
     text: Long = ""
 
 
+class PkIn(BaseModel):
+    code: Annotated[str, StringConstraints(strip_whitespace=True, max_length=12)]
+    name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] = ""
+
+
 class ModuleIn(BaseModel):
     code: Annotated[str, StringConstraints(strip_whitespace=True, max_length=12)]
+    # Для специальности не из справочника: название модуля и ПК (например, извлечённые из бланков).
+    name: Short = ""
+    pk: list[PkIn] = Field(default_factory=list, max_length=30)
     start: date
     end: date
     hours: int = Field(ge=1, le=1000)
@@ -59,6 +68,7 @@ class ModuleIn(BaseModel):
 
 class PlanIn(BaseModel):
     specialty: Short
+    specialtyName: Short = ""
     sixDayWeek: bool = False
     maxHoursPerDay: int = Field(default=8, ge=1, le=12)
     modules: list[ModuleIn] = Field(min_length=1, max_length=10)
@@ -66,6 +76,7 @@ class PlanIn(BaseModel):
 
 class DiaryDraftIn(BaseModel):
     specialty: Short
+    specialtyName: Short = ""
     orgActivity: Short = ""
     module: ModuleIn
 
@@ -73,6 +84,7 @@ class DiaryDraftIn(BaseModel):
 class FillIn(BaseModel):
     college: Short = ""  # slug набора бланков; пусто — бланки загружены пользователем
     specialty: Short
+    specialtyName: Short = ""
     studentFio: Short = ""
     course: Annotated[str, StringConstraints(strip_whitespace=True, max_length=10)] = ""
     group: Short = ""
@@ -97,12 +109,26 @@ class FillIn(BaseModel):
 
 
 # ---------- вспомогательное ----------
-def module_title(spec_code: str, code: str) -> tuple[str, str, list[dict[str, str]]]:
-    norm = normalize_module_code(code)
+def resolve_specialty(code: str, name: str) -> str:
+    """Название специальности: из справочника, иначе — переданное (специальность из бланков пользователя)."""
+    spec = specialty(code)
+    if spec:
+        return spec["name"]
+    if not name.strip():
+        raise HTTPException(status_code=400, detail="Специальность не найдена в справочнике — укажите её название")
+    return name.strip()
+
+
+def resolve_module(spec_code: str, m: "ModuleIn") -> tuple[str, str, list[dict[str, str]]]:
+    norm = normalize_module_code(m.code)
     mod = module_of(spec_code, norm)
-    if not mod:
-        raise HTTPException(status_code=400, detail=f"Модуль {code} не найден в специальности {spec_code}")
-    return norm, mod["name"], mod["pk"]
+    if mod:
+        return norm, mod["name"], mod["pk"]
+    if specialty(spec_code):
+        raise HTTPException(status_code=400, detail=f"Модуль {m.code} не найден в специальности {spec_code}")
+    if not m.name.strip():
+        raise HTTPException(status_code=400, detail=f"{norm}: укажите название модуля")
+    return norm, m.name.strip(), [{"code": x.code, "name": x.name} for x in m.pk if x.code]
 
 
 async def read_uploads(files: list[UploadFile]) -> list[tuple[str, bytes]]:
@@ -135,11 +161,10 @@ def catalog(settings: Settings = Depends(settings_dep)):
 @router.post("/plan")
 def plan(payload: PlanIn, user_id: int = Depends(current_user_id)):
     limit("plan", user_id, 120, 3600, "Слишком много расчётов, попробуйте позже")
-    if not specialty(payload.specialty):
-        raise HTTPException(status_code=400, detail="Специальность не найдена")
+    resolve_specialty(payload.specialty, payload.specialtyName)
     result = []
     for m in payload.modules:
-        code, name, _ = module_title(payload.specialty, m.code)
+        code, name, _ = resolve_module(payload.specialty, m)
         if (m.end - m.start).days > 366:
             raise HTTPException(status_code=400, detail=f"{code}: срок практики больше года")
         p = plan_module(code, name, m.start, m.end, m.hours, payload.sixDayWeek, payload.maxHoursPerDay)
@@ -159,10 +184,8 @@ def plan(payload: PlanIn, user_id: int = Depends(current_user_id)):
 
 @router.post("/diary-draft")
 def diary_draft(payload: DiaryDraftIn, user_id: int = Depends(current_user_id), settings: Settings = Depends(settings_dep)):
-    spec = specialty(payload.specialty)
-    if not spec:
-        raise HTTPException(status_code=400, detail="Специальность не найдена")
-    code, name, pk = module_title(payload.specialty, payload.module.code)
+    spec_name = resolve_specialty(payload.specialty, payload.specialtyName)
+    code, name, pk = resolve_module(payload.specialty, payload.module)
     days = [(e.date, e.hours) for e in payload.module.entries]
     if not days:
         raise HTTPException(status_code=400, detail="Сначала рассчитайте дни практики")
@@ -171,7 +194,7 @@ def diary_draft(payload: DiaryDraftIn, user_id: int = Depends(current_user_id), 
         return {"entries": ai.fallback_diary(pk, days), "source": "template", "note": "ИИ не подключён — подставлены шаблонные записи по ПК"}
     limit("diary-ai", user_id, 12, 3600, "Лимит черновиков от ИИ — 12 в час. Попробуйте позже")
     try:
-        entries = ai.draft_diary(client, f"{payload.specialty} {spec['name']}", code, name, pk, days, payload.orgActivity)
+        entries = ai.draft_diary(client, f"{payload.specialty} {spec_name}", code, name, pk, days, payload.orgActivity)
     except LLMError as exc:
         logger.warning("diary draft failed: %s", exc)
         return {
@@ -187,15 +210,14 @@ async def fill(
     data: str = Form(...),
     files: list[UploadFile] = File(default=[]),
     user_id: int = Depends(current_user_id),
+    settings: Settings = Depends(settings_dep),
 ):
     limit("fill", user_id, 30, 3600, "Слишком много запросов на заполнение, попробуйте позже")
     try:
         form = FillIn.model_validate(json.loads(data))
     except (ValueError, ValidationError) as exc:
         raise HTTPException(status_code=422, detail="Проверьте поля анкеты") from exc
-    spec = specialty(form.specialty)
-    if not spec:
-        raise HTTPException(status_code=400, detail="Специальность не найдена")
+    spec_name = resolve_specialty(form.specialty, form.specialtyName)
 
     if form.college:
         if form.college not in colleges():
@@ -208,7 +230,7 @@ async def fill(
 
     modules = []
     for m in form.modules:
-        code, name, _ = module_title(form.specialty, m.code)
+        code, name, _ = resolve_module(form.specialty, m)
         entries = [DiaryEntry(e.date, e.hours, e.text) for e in m.entries]
         modules.append(ModuleData(code=code, name=name, start=m.start, end=m.end, hours=m.hours, entries=entries))
     fd = FillData(
@@ -216,7 +238,7 @@ async def fill(
         course=form.course,
         group=form.group,
         specialty_code=form.specialty,
-        specialty_name=spec["name"],
+        specialty_name=spec_name,
         org_name=form.orgName,
         org_address=form.orgAddress,
         org_inn=form.orgInn,
@@ -237,17 +259,30 @@ async def fill(
     )
 
     titles = {d["file"]: d["title"] for d in colleges().get(form.college, {}).get("documents", [])}
-    return await run_in_threadpool(build_package, blanks, fd, titles, bool(form.college))
+    # ИИ-разметка — только для бланков пользователя: библиотечные полностью покрыты правилами.
+    mapper = None
+    client = llm(settings)
+    if not form.college and client.enabled:
+        allowed, _ = limiter.allow(f"fill-ai:{user_id}", limit=20, window_seconds=3600)
+        if allowed:
+            known = [v for v in vars(fd).values() if isinstance(v, str) and len(v) >= 3]
+
+            def mapper(slots: list[dict]) -> dict[int, str]:
+                return ai.map_fields(client, slots, FIELD_DESCRIPTIONS, known)
+
+    return await run_in_threadpool(build_package, blanks, fd, titles, bool(form.college), mapper)
 
 
-def build_package(blanks: list[tuple[str, bytes]], fd: FillData, titles: dict[str, str], from_library: bool) -> dict:
+def build_package(
+    blanks: list[tuple[str, bytes]], fd: FillData, titles: dict[str, str], from_library: bool, mapper: FieldMapper | None = None
+) -> dict:
     report = []
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         for name, content in blanks:
             title = titles.get(name, name)
             try:
-                res = fill_document(name, content, fd)
+                res = fill_document(name, content, fd, mapper)
             except DocxError as exc:
                 report.append({"file": name, "title": title, "status": "error", "message": str(exc)})
                 continue
@@ -264,6 +299,8 @@ def build_package(blanks: list[tuple[str, bytes]], fd: FillData, titles: dict[st
                     "filledCount": len(res.filled),
                     "leftBlank": res.left_blank,
                     "forSupervisor": res.for_supervisor,
+                    "aiFilled": res.ai_filled,
+                    "aiNote": res.ai_note,
                 }
             )
     if not any(r["status"] == "ok" for r in report):
@@ -292,3 +329,13 @@ async def check(
     return await run_in_threadpool(
         check_documents, uploads, specialty_code[:20], six_day_week, use_ai, llm(settings) if use_ai else None
     )
+
+
+@router.post("/analyze")
+async def analyze(files: list[UploadFile] = File(...), user_id: int = Depends(current_user_id)):
+    """Разбор загруженных бланков: специальность, модули, ПК и сроки — для автозаполнения анкеты."""
+    limit("analyze", user_id, 60, 3600, "Слишком много запросов, попробуйте позже")
+    uploads = await read_uploads(files)
+    if not uploads:
+        raise HTTPException(status_code=400, detail="Загрузите бланки .docx")
+    return await run_in_threadpool(analyze_blanks, uploads)

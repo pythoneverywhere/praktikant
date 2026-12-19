@@ -8,6 +8,9 @@
 а что не распозналось, попадает в отчёт «осталось заполнить вручную».
 """
 
+from __future__ import annotations
+
+import logging
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -36,6 +39,8 @@ from app.practice.docx_utils import (
     set_cell_text,
     unique_cells,
 )
+
+logger = logging.getLogger(__name__)
 
 FIO = r"Ф\.?\s?И\.?\s?О\.?"
 SUPERVISOR_RE = re.compile(r"замечани|уровень\s+освоения|характеристик|освоить\s+вид|оценк|освоена|балл", re.IGNORECASE)
@@ -111,6 +116,8 @@ class DocResult:
     filled: list[str] = field(default_factory=list)
     left_blank: list[str] = field(default_factory=list)
     for_supervisor: list[str] = field(default_factory=list)
+    ai_filled: list[str] = field(default_factory=list)
+    ai_note: str = ""
     skipped_reason: str = ""
 
 
@@ -485,6 +492,74 @@ class Filler:
                 else:
                     removing = False
 
+    # ---------- ИИ-разметка того, что не распознали правила ----------
+    def slot_value(self, key: str) -> str:
+        mod = self.single_module or (self.data.modules[0] if len(self.data.modules) == 1 else None)
+        d = self.data
+        if key == "contract_date":
+            return date_long(d.contract_date) if d.contract_date else ""
+        if key in ("practice_start", "practice_end", "practice_period", "practice_hours", "module_name"):
+            if not mod:
+                return ""
+            return {
+                "practice_start": date_long(mod.start),
+                "practice_end": date_long(mod.end),
+                "practice_period": f"с {date_long(mod.start)} по {date_long(mod.end)}",
+                "practice_hours": f"{mod.hours} {hours_word(mod.hours)}",
+                "module_name": f"{mod.code} {mod.name}",
+            }[key]
+        return d.value(key)
+
+    def slots(self) -> list[Slot]:
+        """Пустые линии с подписью, которые остались после правил (кроме подписей и полей руководителя)."""
+        result: list[Slot] = []
+        for group in containers(self.doc):
+            prev_label = ""
+            for p in group:
+                text = ptext(p)
+                if is_blank_line(text):
+                    if prev_label:  # линия на следующей строке после подписи «Место практики:»
+                        m = BLANK_RE.search(text)
+                        result.append(Slot(len(result), p, m.start(), len(text.rstrip()), prev_label[-120:], ""))
+                        prev_label = ""
+                    continue
+                prev_label = text.strip() if text.strip().endswith(":") and "_" not in text else ""
+                for m in BLANK_RE.finditer(text):
+                    before = re.sub(r"_+", "…", text[: m.start()]).strip()
+                    after = re.sub(r"_+", "…", text[m.end():]).strip()
+                    if not before.strip(" «»:/…") and not after.strip(" «»:/…()"):
+                        continue
+                    if re.search(r"подпис|м\.?\s?п\.?$", before, re.IGNORECASE) or after.startswith("/") or SUPERVISOR_RE.search(before):
+                        continue
+                    result.append(Slot(len(result), p, m.start(), m.end(), before[-120:], after[:80]))
+        return result[:60]
+
+    def fill_with_mapper(self, mapper: FieldMapper) -> list[str]:
+        slots = self.slots()
+        if not slots:
+            return []
+        mapping = mapper([{"id": s.id, "before": s.before, "after": s.after} for s in slots])
+        done: list[str] = []
+        # Справа налево внутри абзаца: замена не сдвигает ещё не обработанные позиции.
+        for slot in sorted(slots, key=lambda s: (id(s.paragraph), -s.start)):
+            key = mapping.get(slot.id)
+            if key not in FIELD_DESCRIPTIONS:
+                continue
+            value = self.slot_value(key)
+            if key == "practice_hours" and re.match(r"час", slot.after, re.IGNORECASE):
+                value = value.split()[0]  # «Объём ___ часов» — в бланке слово уже есть
+            if not value:
+                continue
+            text = ptext(slot.paragraph)
+            if slot.end > len(text) or not BLANK_RE.fullmatch(text[slot.start:slot.end]):
+                continue
+            prefix = " " if slot.start > 0 and not text[slot.start - 1].isspace() and text[slot.start - 1] not in "«(" else ""
+            replace_span(slot.paragraph, slot.start, slot.end, prefix + value, underline=True)
+            label = slot.before.strip(" :«…")[-50:] or key
+            done.append(f"{label} → {FIELD_DESCRIPTIONS[key]}")
+            self.note(key)
+        return done
+
     def run(self) -> None:
         for group in containers(self.doc):
             self.fill_captions(group)
@@ -499,12 +574,67 @@ class Filler:
         self.fill_tables()
 
 
-def fill_document(name: str, content: bytes, data: FillData) -> DocResult:
+# Поля, которые ИИ может назначить пустой линии бланка (значения подставляет код, в ИИ они не уходят).
+FIELD_DESCRIPTIONS: dict[str, str] = {
+    "student_fio": "ФИО студента полностью",
+    "course": "номер курса",
+    "group": "учебная группа",
+    "course_group": "курс и группа вместе",
+    "specialty_full": "код и название специальности",
+    "org_name": "название организации — места практики",
+    "org_address": "адрес организации",
+    "org_inn": "ИНН организации",
+    "org_ogrn": "ОГРН организации",
+    "org_phone": "телефон организации",
+    "org_email": "e-mail организации",
+    "org_head_position": "должность руководителя организации (именительный падеж)",
+    "org_head_name": "И.О. Фамилия руководителя организации (именительный падеж)",
+    "org_head_position_gen": "должность руководителя организации в родительном падеже («в лице …»)",
+    "org_head_name_gen": "ФИО руководителя организации в родительном падеже («в лице …»)",
+    "org_basis": "документ, на основании которого действует руководитель (Устав)",
+    "org_premises": "адрес/помещения прохождения практики",
+    "org_supervisor_fio": "руководитель практики от организации (ФИО)",
+    "college_supervisor_fio": "руководитель практики от колледжа/вуза (ФИО)",
+    "contract_date": "дата договора",
+    "contract_number": "номер договора",
+    "practice_start": "дата начала практики",
+    "practice_end": "дата окончания практики",
+    "practice_period": "срок практики «с … по …» целиком",
+    "practice_hours": "объём практики в часах",
+    "module_name": "код и название профессионального модуля",
+}
+
+# mapper получает [{"id", "before", "after"}] и возвращает {id: ключ поля из FIELD_DESCRIPTIONS}.
+FieldMapper = Callable[[list[dict]], dict[int, str]]
+
+
+@dataclass
+class Slot:
+    id: int
+    paragraph: Paragraph
+    start: int
+    end: int
+    before: str
+    after: str
+
+
+def fill_document(name: str, content: bytes, data: FillData, mapper: FieldMapper | None = None) -> DocResult:
     doc = load_docx(content)
     filler = Filler(doc, data)
     codes = modules_in(filler.text)
     if filler.kind == "attestation" and codes and not data.module(codes[0]):
         return DocResult(name=name, content=None, skipped_reason=f"{codes[0]} не выбран в анкете")
     filler.run()
+    ai_filled: list[str] = []
+    ai_note = ""
+    if mapper is not None:
+        try:
+            ai_filled = filler.fill_with_mapper(mapper)
+        except Exception as exc:  # noqa: BLE001 — сбой ИИ не должен ломать заполнение
+            logger.warning("AI field mapping failed for %s: %s", name, exc)
+            ai_note = "ИИ-разметка сейчас недоступна — нераспознанные поля остались пустыми"
     left, supervisor = filler.leftovers()
-    return DocResult(name=name, content=save_docx(doc), filled=filler.filled, left_blank=left, for_supervisor=supervisor)
+    return DocResult(
+        name=name, content=save_docx(doc), filled=filler.filled, left_blank=left, for_supervisor=supervisor,
+        ai_filled=ai_filled, ai_note=ai_note,
+    )

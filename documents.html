@@ -88,6 +88,9 @@
     .btn-spin { display: none; }
     .btn.is-busy .btn-spin { display: inline-block; }
     .gate { text-align: center; }
+    .mod-name { width: 100%; margin-top: 4px; min-height: 36px; padding: 6px 10px; border-radius: var(--r-btn); border: 1px solid rgba(var(--tint), 0.12); background: rgba(var(--tint), 0.03); color: var(--text); font: inherit; font-size: 14px; }
+    .mod-name:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--brand-soft); }
+    .module-head .pk-note { display: block; margin-top: 6px; font-size: 13px; color: var(--muted); }
     .gate .btn-group { justify-content: center; max-width: 420px; margin: 20px auto 0; }
   </style>
   <link rel="stylesheet" href="theme.css?v=20261110">
@@ -178,6 +181,11 @@
               <span>Дневник, договор, аттестационные листы — до 12 файлов по 5 МБ. Файлы .doc сначала пересохраните в .docx</span>
             </label>
             <div class="file-list" id="fillFileList"></div>
+            <div class="alert alert--ok" id="analyzeNote" role="status" style="margin-top:12px"></div>
+          </div>
+          <div class="field" id="customSpecField" hidden>
+            <label for="customSpecName">Название специальности <span class="optional">— из бланков, проверьте</span></label>
+            <input id="customSpecName" maxlength="200">
           </div>
         </section>
 
@@ -340,14 +348,26 @@
     // ---------- справочник ----------
     function currentSpec() { return catalog.specialties.find((s) => s.code === $("specialty").value); }
 
+    function specOption(s) {
+      return `<option value="${esc(s.code)}">${esc(s.code)} ${esc(s.name)}${s.custom ? " (из ваших бланков)" : ""}</option>`;
+    }
+
+    function renderSpecSelect(selected) {
+      $("specialty").innerHTML = catalog.specialties.map(specOption).join("");
+      if (selected !== undefined) $("specialty").value = selected;
+      const spec = currentSpec();
+      $("customSpecField").hidden = !(spec && spec.custom);
+      if (spec && spec.custom) $("customSpecName").value = spec.name;
+    }
+
     function renderSelects() {
       $("college").innerHTML = catalog.colleges.map((c) => `<option value="${esc(c.slug)}">${esc(c.name)}</option>`).join("")
         + `<option value="">Другой колледж — загружу свои бланки</option>`;
-      const specOptions = catalog.specialties.map((s) => `<option value="${esc(s.code)}">${esc(s.code)} ${esc(s.name)}</option>`).join("");
-      $("specialty").innerHTML = specOptions;
-      $("checkSpecialty").innerHTML = `<option value="">Определить автоматически</option>` + specOptions;
+      renderSpecSelect();
+      $("checkSpecialty").innerHTML = `<option value="">Определить автоматически</option>` + catalog.specialties.map(specOption).join("");
       $("college").addEventListener("change", () => { $("ownBlanks").hidden = $("college").value !== ""; });
-      $("specialty").addEventListener("change", renderModules);
+      $("specialty").addEventListener("change", () => { renderSpecSelect($("specialty").value); renderModules(); });
+      $("fillFiles").addEventListener("change", analyzeBlanks);
       if (!catalog.aiEnabled) {
         $("checkAi").checked = false;
         $("checkAiRow").style.display = "none";
@@ -359,7 +379,11 @@
       $("modules").innerHTML = spec.modules.map((m) => `
         <div class="card-inner module" data-code="${esc(m.code)}">
           <div class="module-head">
-            <label class="check-row"><input type="checkbox" class="mod-on" checked><span><b>${esc(m.code)}</b> ${esc(m.name)}</span></label>
+            ${spec.custom
+              ? `<label class="check-row"><input type="checkbox" class="mod-on" checked><span style="flex:1"><b>${esc(m.code)}</b>
+                   <input class="mod-name" maxlength="200" value="${esc(m.name)}" placeholder="Название модуля" aria-label="Название ${esc(m.code)}">
+                   <span class="pk-note">${m.pk.length ? `Компетенций из бланков: ${m.pk.length}` : "Компетенции в бланках не найдены — черновик дневника будет общим"}</span></span></label>`
+              : `<label class="check-row"><input type="checkbox" class="mod-on" checked><span><b>${esc(m.code)}</b> ${esc(m.name)}</span></label>`}
           </div>
           <div class="module-body">
             <div class="module-dates">
@@ -381,8 +405,58 @@
       $("modules").querySelectorAll(".module").forEach(bindModule);
     }
 
+    function specPayload() {
+      const spec = currentSpec();
+      return { specialty: spec.code, specialtyName: spec.custom ? $("customSpecName").value.trim() : "" };
+    }
+
+    // Свои бланки: достаём из них специальность, модули, ПК и сроки и заполняем анкету.
+    async function analyzeBlanks() {
+      const note = $("analyzeNote");
+      note.style.display = "none";
+      const files = [...$("fillFiles").files];
+      if (!files.length || $("college").value !== "") return;
+      const fd = new FormData();
+      files.forEach((f) => fd.append("files", f));
+      note.className = "alert alert--ok"; note.textContent = "Разбираем бланки…"; note.style.display = "block";
+      const res = await postForm("/api/practice/analyze", fd);
+      if (!res.ok) { note.className = "alert alert--err"; note.textContent = res.error; return; }
+      if (!res.modules.length) {
+        note.className = "alert alert--err";
+        note.textContent = "В бланках не нашли модулей практики — выберите специальность из списка и заполните сроки вручную.";
+        return;
+      }
+      const code = (res.specialty && res.specialty.code) || "—";
+      if (!res.inCatalog) {
+        catalog.specialties = catalog.specialties.filter((s) => !s.custom);
+        catalog.specialties.push({ code, name: (res.specialty && res.specialty.name) || "", custom: true,
+          modules: res.modules.map((m) => ({ code: m.code, name: m.name, pk: m.pk || [] })) });
+      }
+      renderSpecSelect(code);
+      renderModules();
+      const found = Object.fromEntries(res.modules.map((m) => [m.code, m]));
+      let dated = 0;
+      document.querySelectorAll(".module").forEach((box) => {
+        const m = found[box.dataset.code];
+        if (!m) { box.querySelector(".mod-on").checked = false; box.classList.add("is-off"); return; }
+        if (m.start) { box.querySelector(".mod-start").value = m.start; box.querySelector(".mod-end").value = m.end; dated++; }
+        if (m.hours) box.querySelector(".mod-hours").value = m.hours;
+      });
+      note.className = "alert alert--ok";
+      note.textContent = `Из бланков: ${res.specialty ? `специальность ${code}, ` : ""}модули ${res.modules.map((m) => m.code).join(", ")}`
+        + (dated ? `, сроки для ${dated} из ${res.modules.length}` : ", сроков в бланках нет — укажите их ниже") + ". Проверьте анкету.";
+    }
+
     function moduleInput(box) {
+      const spec = currentSpec();
+      const extra = {};
+      if (spec.custom) {
+        const m = spec.modules.find((x) => x.code === box.dataset.code) || { pk: [] };
+        extra.name = box.querySelector(".mod-name").value.trim();
+        extra.pk = m.pk;
+      }
       return {
+        ...extra,
         code: box.dataset.code,
         start: box.querySelector(".mod-start").value,
         end: box.querySelector(".mod-end").value,
@@ -425,7 +499,7 @@
       if (!m.start || !m.end || !m.hours) { showErr(`${m.code}: укажите даты и количество часов`); return false; }
       const res = await Auth._request("/api/practice/plan", {
         method: "POST",
-        body: { specialty: $("specialty").value, sixDayWeek: $("sixDayWeek").checked, modules: [m] },
+        body: { ...specPayload(), sixDayWeek: $("sixDayWeek").checked, modules: [m] },
       });
       if (!res.ok) { showErr(res.error); return false; }
       showErr("");
@@ -447,7 +521,7 @@
         busy(btn, true);
         const res = await Auth._request("/api/practice/diary-draft", {
           method: "POST",
-          body: { specialty: $("specialty").value, orgActivity: $("orgActivity").value, module: { ...moduleInput(box), entries: days } },
+          body: { ...specPayload(), orgActivity: $("orgActivity").value, module: { ...moduleInput(box), entries: days } },
         });
         busy(btn, false);
         if (!res.ok) { showErr(res.error); return; }
@@ -481,6 +555,8 @@
         else {
           const items = [];
           if (r.leftBlank.length) items.push(`<li>Не нашли данных для: ${r.leftBlank.map(esc).join("; ")}</li>`);
+          if (r.aiFilled && r.aiFilled.length) items.push(`<li>✦ Распознал ИИ — проверьте: ${r.aiFilled.map(esc).join("; ")}</li>`);
+          if (r.aiNote) items.push(`<li>${esc(r.aiNote)}</li>`);
           if (r.forSupervisor.length) items.push(`<li>Заполняет руководитель практики: ${r.forSupervisor.map(esc).join("; ")}</li>`);
           body = items.length ? `<ul>${items.join("")}</ul>` : "";
         }
@@ -496,7 +572,7 @@
       for (const box of boxes) {
         if (!box.querySelector(".day-row") && !(await planModule(box))) return;
       }
-      const data = { college: $("college").value, specialty: $("specialty").value, sixDayWeek: $("sixDayWeek").checked };
+      const data = { college: $("college").value, ...specPayload(), sixDayWeek: $("sixDayWeek").checked };
       FIELDS.forEach((f) => { data[f] = $(f).value.trim(); });
       data.contractDate = $("contractDate").value || null;
       data.modules = boxes.map((box) => ({ ...moduleInput(box), entries: readDays(box) }));

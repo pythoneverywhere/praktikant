@@ -357,6 +357,35 @@
     .file.f1 { top: 0; } .file.f2 { top: 44px; } .file.f3 { top: 88px; }
     .chip--ready { position: absolute; right: 8%; top: 14px; margin: 0; transform: rotate(4deg); }
 
+    /* Бесплатные документы (#free): шаги «загрузка → заполнение → проверка», добавлено 19.12.2026 */
+    .free-cta { margin-top: 48px; }
+    .drop-mock { position: relative; width: 220px; height: 150px; }
+    .drop-zone {
+      position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; padding-bottom: 12px;
+      border: 1.5px dashed var(--line-strong); border-radius: 12px; background: rgba(207, 167, 74, 0.05); color: var(--muted); font-size: 11px; font-weight: 500;
+    }
+    .drop-arrow { position: absolute; top: 12px; left: 50%; width: 2px; height: 14px; margin-left: -1px; background: var(--accent); border-radius: 1px; }
+    .drop-arrow::after { content: ""; position: absolute; left: -3px; top: -1px; width: 6px; height: 6px; border: solid var(--accent); border-width: 2px 0 0 2px; transform: rotate(45deg); }
+    .drop-mock .file { left: 14px; right: 14px; height: 30px; padding: 0 10px; font-size: 11.5px; }
+    .drop-mock .d1 { top: 30px; } .drop-mock .d2 { top: 52px; left: 20px; right: 8px; } .drop-mock .d3 { top: 74px; left: 10px; right: 18px; }
+    .chip--found { position: absolute; right: 6%; top: 10px; margin: 0; transform: rotate(4deg); }
+
+    .doc--fill { width: 210px; gap: 8px; }
+    .fill-row { display: flex; align-items: center; gap: 8px; font-size: 11px; }
+    .fill-row span { width: 46px; flex-shrink: 0; color: var(--muted); }
+    .fill-row i { flex: 1; min-width: 0; padding: 0 2px 2px; border-bottom: 1px solid var(--line-strong); font-style: normal; font-weight: 600; white-space: nowrap; overflow: hidden; color: var(--accent); }
+    .fill-days { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; margin-top: 4px; }
+    .fill-days b { height: 18px; border-radius: 3px; background: linear-gradient(180deg, var(--brand), #a87a22); }
+    .fill-days b.off { background: rgba(var(--tint), 0.08); }
+
+    .doc--check { width: 200px; gap: 8px; }
+    .chk { display: flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 500; }
+    .chk b { position: relative; flex-shrink: 0; width: 15px; height: 15px; border-radius: 50%; background: var(--ok); }
+    .chk b::after { content: ""; position: absolute; left: 5px; top: 2px; width: 3.5px; height: 7px; border: solid #fff; border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
+    .chk--warn { color: var(--warn); }
+    .chk--warn b { background: var(--warn); }
+    .chk--warn b::after { left: 6.3px; top: 3px; width: 0; height: 5px; border-width: 0 0 0 1.8px; transform: none; box-shadow: 0 7px 0 -0.1px #fff; }
+
     /* Анимация: запускается, когда вставка попала в экран (.is-live) */
     @media (prefers-reduced-motion: no-preference) {
       .mock-stage:not(.is-live) .mock-progress span { transform: scaleX(0); }
@@ -395,7 +424,37 @@
       .mock-stage.is-live .file.f1 b { transition-delay: 0.9s; }
       .mock-stage.is-live .file.f2 b { transition-delay: 1.1s; }
       .mock-stage.is-live .file.f3 b { transition-delay: 1.3s; }
+
+      /* #free шаг 1: бланки падают в зону загрузки */
+      .mock-stage:not(.is-live) .drop-mock .file { opacity: 0; transform: translateY(-46px) rotate(-6deg); }
+      .mock-stage.is-live .drop-mock .file { transition: opacity 0.35s ease, transform 0.6s cubic-bezier(0.3, 1.35, 0.5, 1); }
+      .mock-stage.is-live .drop-mock .d2 { transition-delay: 0.3s; }
+      .mock-stage.is-live .drop-mock .d3 { transition-delay: 0.6s; }
+      .mock-stage.is-live .drop-zone { animation: drop-glow 0.9s ease 0.9s; }
+      .mock-stage.is-live .drop-arrow { animation: drop-bob 1.8s ease-in-out 1.6s infinite; }
+      .mock-stage.is-live .chip--found { transition-delay: 1.4s; }
+      /* шаг 2: значения вписываются, дни заполняются */
+      .mock-stage:not(.is-live) .fill-row i { clip-path: inset(0 100% 0 0); }
+      .mock-stage.is-live .fill-row i { transition: clip-path 0.55s steps(14, end); }
+      .mock-stage.is-live .fill-row:nth-of-type(2) i { transition-delay: 0.3s; }
+      .mock-stage.is-live .fill-row:nth-of-type(3) i { transition-delay: 0.9s; }
+      .mock-stage.is-live .fill-row:nth-of-type(4) i { transition-delay: 1.5s; }
+      .mock-stage:not(.is-live) .fill-days b { transform: scaleY(0); }
+      .mock-stage.is-live .fill-days b { transform-origin: bottom; transition: transform 0.35s cubic-bezier(0.3, 1.5, 0.5, 1) calc(2s + var(--i, 0) * 0.07s); }
+      .fill-days b:nth-child(2) { --i: 1; } .fill-days b:nth-child(3) { --i: 2; } .fill-days b:nth-child(4) { --i: 3; } .fill-days b:nth-child(5) { --i: 4; }
+      .fill-days b:nth-child(6) { --i: 5; } .fill-days b:nth-child(7) { --i: 6; } .fill-days b:nth-child(8) { --i: 7; } .fill-days b:nth-child(9) { --i: 8; } .fill-days b:nth-child(10) { --i: 9; }
+      /* шаг 3: пункты проверки отмечаются по очереди */
+      .mock-stage:not(.is-live) .chk { opacity: 0.25; }
+      .mock-stage:not(.is-live) .chk b { transform: scale(0); }
+      .mock-stage.is-live .chk { transition: opacity 0.3s ease calc(0.3s + var(--i, 0) * 0.4s); }
+      .mock-stage.is-live .chk b { transition: transform 0.3s cubic-bezier(0.3, 1.6, 0.5, 1) calc(0.3s + var(--i, 0) * 0.4s); }
+      .chk:nth-of-type(3) { --i: 1; } .chk:nth-of-type(4) { --i: 2; } .chk:nth-of-type(5) { --i: 3; }
+      .mock-stage.is-live .chk--warn { animation: chk-shake 0.4s ease 1.9s; }
+      .mock-stage.is-live .doc--check + .chip--ready { transition-delay: 2.2s; }
     }
+    @keyframes drop-glow { 0%, 100% { background-color: rgba(207, 167, 74, 0.05); } 40% { background-color: rgba(207, 167, 74, 0.18); border-color: var(--accent); } }
+    @keyframes drop-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+    @keyframes chk-shake { 25% { transform: translateX(-3px); } 50% { transform: translateX(3px); } 75% { transform: translateX(-2px); } }
     @keyframes mock-ping { 0% { box-shadow: 0 0 0 0 rgba(63, 138, 42, 0.5); } 70%, 100% { box-shadow: 0 0 0 7px rgba(63, 138, 42, 0); } }
     @keyframes mock-pulse { 50% { opacity: 0.35; } }
     .section-more { display: flex; justify-content: center; margin-top: 50px; }
@@ -554,21 +613,11 @@
     .consult-main .plan-list { margin-top: 24px; }
     .consult-main p { margin-top: 8px; font-size: 16px; line-height: 1.5; color: var(--muted); max-width: 560px; }
     .consult-side .side-title { font-size: 18px; line-height: 1.4; font-weight: 600; }
-    /* Бесплатные инструменты перед тарифами: та же карточка, что консультация (добавлено 19.12.2026) */
     @media (min-width: 880px) and (max-width: 1199px) {
       #navbar { gap: 12px; padding-inline: 16px; }
       #navbar .nav-links, #navbar .nav-actions { gap: 4px; }
       #navbar .nav-link { padding-inline: 4px; }
     }
-    .doc-links { align-self: center; width: min(100%, 320px); }
-    .doc-links a { flex: 1 1 0; padding-inline: 4px; text-decoration: none; }
-    .free-card .plan-name { font-size: clamp(26px, 3vw, 36px); }
-    @media (max-width: 1063px) {
-      .consult.free-card { margin-inline: 0; gap: 0; }
-    }
-    .consult.free-card { margin-top: 24px; }
-    .free-card .eyebrow { display: block; margin-bottom: 8px; }
-    .free-card .cta-note { text-align: center; }
     @media (min-width: 1064px) {
       .consult { grid-template-columns: 2fr 1fr; gap: 0; margin: 64px 8px 0; }
       .consult-main { padding: 32px; }
@@ -906,21 +955,6 @@
         </div>
       </div>
 
-      <section class="consult free-card" id="free" aria-labelledby="docsTitle">
-        <div class="consult-main">
-          <span class="eyebrow">Бесплатно</span>
-          <h2 class="plan-name" id="docsTitle">Документы для практики</h2>
-          <p>Загрузите свои бланки в формате .docx. По данным анкеты мы заполним договор, дневник и аттестационные листы.</p>
-          <p>Уже всё заполнили? Загрузите комплект, и мы сверим ФИО, даты, часы и компетенции.</p>
-        </div>
-        <div class="consult-side">
-          <nav class="seg doc-links" aria-label="Действия с документами">
-            <a class="seg-btn" href="documents.html?mode=fill">Заполнить</a>
-            <a class="seg-btn" href="documents.html?mode=check">Проверить</a>
-          </nav>
-          <span class="cta-note">Для скачивания и проверки нужен аккаунт</span>
-        </div>
-      </section>
     </section>
 
     <!-- Сравнение -->
@@ -947,6 +981,74 @@
             <tr><td class="has-hint">Юридическое сопровождение<button class="hint-btn" type="button" aria-label="Что входит в юридическое сопровождение" aria-expanded="false" aria-describedby="legalHint">?</button><span class="hint-pop" id="legalHint" role="tooltip">В случае неправомерных действий со стороны принимающей организации или вуза:<ul><li>жалобы в прокуратуру на имя преподавателя или вуза;</li><li>досудебные претензии;</li><li>ведение судебных дел.</li></ul></span></td><td><span class="compare-icon no" aria-label="нет">&#10007;</span></td><td><span class="compare-icon no" aria-label="нет">&#10007;</span></td><td><span class="compare-icon yes" aria-label="есть">&#10003;</span></td></tr>
           </tbody>
         </table>
+      </div>
+    </section>
+
+    <!-- Бесплатные инструменты: документы практики -->
+    <section class="section section-wrap" id="free" aria-labelledby="freeTitle">
+      <div class="how-head">
+        <img class="how-icon" src="./immages/Звезда.png" alt="" width="54" height="54" loading="lazy">
+        <div class="title-duo">
+          <h2 class="title" id="freeTitle">Документы бесплатно.</h2>
+          <p>Заполним бланки вашего колледжа и проверим готовый комплект — за пару минут и без оплаты.</p>
+        </div>
+      </div>
+
+      <div class="cards3">
+        <article class="card3 step spot">
+          <div class="mock-stage mock-stage--step" aria-hidden="true">
+            <div class="drop-mock">
+              <div class="drop-zone"><span class="drop-arrow"></span>Ваши бланки .docx</div>
+              <div class="file d1"><span class="doc-ico"></span>Дневник практики</div>
+              <div class="file d2"><span class="doc-ico"></span>Договор</div>
+              <div class="file d3"><span class="doc-ico"></span>Аттестационный лист</div>
+            </div>
+            <span class="doc-chip chip--found">Найдено 18 полей</span>
+          </div>
+          <div>
+            <span class="tag">Шаг 1</span>
+            <div class="title-duo sm"><h3 class="h2">Загружаете бланки.</h3><p>Любые бланки вашего колледжа в Word — мы сами найдём, что в них заполнять.</p></div>
+          </div>
+        </article>
+        <article class="card3 step spot">
+          <div class="mock-stage mock-stage--step" aria-hidden="true">
+            <div class="mock-doc doc--fill">
+              <div class="doc-head"><span class="doc-ico"></span>Дневник практики</div>
+              <div class="fill-row"><span>Студент</span><i>Иванов И.&nbsp;И.</i></div>
+              <div class="fill-row"><span>Сроки</span><i>30.03 — 10.04</i></div>
+              <div class="fill-row"><span>Объём</span><i>72 часа</i></div>
+              <div class="fill-days"><b></b><b></b><b></b><b></b><b></b><b></b><b class="off"></b><b class="off"></b><b></b><b></b></div>
+            </div>
+          </div>
+          <div>
+            <span class="tag">Шаг 2</span>
+            <div class="title-duo sm"><h3 class="h2">Заполняем по анкете.</h3><p>Вписываем ваши данные во все документы и раскладываем часы по рабочим дням с учётом праздников.</p></div>
+          </div>
+        </article>
+        <article class="card3 step spot">
+          <div class="mock-stage mock-stage--step" aria-hidden="true">
+            <div class="mock-doc doc--check">
+              <div class="doc-head"><span class="doc-ico"></span>Проверка комплекта</div>
+              <div class="chk"><b></b>ФИО совпадает</div>
+              <div class="chk"><b></b>72 из 72 часов</div>
+              <div class="chk"><b></b>Компетенции по ФГОС</div>
+              <div class="chk chk--warn"><b></b>01.05 — праздник</div>
+            </div>
+            <span class="doc-chip chip--ready">Отчёт готов</span>
+          </div>
+          <div>
+            <span class="tag">Шаг 3</span>
+            <div class="title-duo sm"><h3 class="h2">Проверяем комплект.</h3><p>Сверяем документы между собой: ФИО, даты, часы, выходные и компетенции — до того, как их увидит руководитель.</p></div>
+          </div>
+        </article>
+      </div>
+
+      <div class="cta-group free-cta">
+        <div class="cta-buttons">
+          <a class="btn btn--gold" href="documents.html?mode=fill">Заполнить документы<svg class="arrow"><use href="#i-arrow"/></svg></a>
+          <a class="btn btn--dark" href="documents.html?mode=check">Проверить готовые</a>
+        </div>
+        <span class="cta-note">Бесплатно · для скачивания нужен аккаунт</span>
       </div>
     </section>
 

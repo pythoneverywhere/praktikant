@@ -1,0 +1,12 @@
+{
+  "name": "АНПОО «Колледж цифровых технологий» (Екатеринбург)",
+  "specialties": ["09.02.11"],
+  "documents": [
+    {"file": "contract.docx", "title": "Договор о практической подготовке"},
+    {"file": "contract_appendix.docx", "title": "Приложения 1 и 2 к договору"},
+    {"file": "diary.docx", "title": "Дневник практики"},
+    {"file": "attestation_pm01.docx", "title": "Аттестационный лист ПМ.01"},
+    {"file": "attestation_pm02.docx", "title": "Аттестационный лист ПМ.02"},
+    {"file": "attestation_pm03.docx", "title": "Аттестационный лист ПМ.03"}
+  ]
+}

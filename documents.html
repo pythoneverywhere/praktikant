@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Документы практики — Практика Онлайн</title>
+  <meta name="description" content="Автозаполнение дневника, договора и аттестационных листов практики и проверка документов на ошибки: даты, часы, ФИО, компетенции.">
+  <meta name="theme-color" content="#0d0c0a">
+  <script src="theme.js?v=20261110"></script>
+  <link rel="icon" type="image/png" href="./immages/Логотип.png">
+  <link rel="preload" href="./fonts/inter-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="site.css?v=20261206b">
+  <style>
+    /* Документы практики — DESIGN.md 1.9. Общие компоненты: site.css. */
+    .docs-tabs { margin-bottom: 24px; }
+    .docs-stack { display: flex; flex-direction: column; gap: 16px; }
+    .panel[hidden] { display: none; }
+    .card-panel h2 { margin-bottom: 6px; font-size: 20px; line-height: 1.3; font-weight: 600; letter-spacing: 0.2px; }
+    .card-panel .lead { margin-bottom: 20px; font-size: 14px; line-height: 1.5; color: var(--muted); }
+    .fields-3 { display: grid; gap: 0 16px; }
+    @media (min-width: 640px) { .fields-3 { grid-template-columns: 2fr 1fr 1fr; } }
+    .field small { display: block; margin-top: 6px; font-size: 13px; line-height: 1.4; color: var(--muted); }
+    .optional { color: var(--muted); font-weight: 400; }
+
+    /* Загрузка файлов */
+    .drop {
+      position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px;
+      padding: 28px 20px; border: 1px dashed var(--line-strong); border-radius: var(--r-card);
+      background: rgba(var(--tint), 0.02); text-align: center; cursor: pointer;
+      transition: border-color 0.2s ease, background-color 0.2s ease;
+    }
+    .drop:hover, .drop.is-over { border-color: var(--accent); background: var(--brand-soft); }
+    .drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+    .drop b { font-size: 15px; font-weight: 600; }
+    .drop span { font-size: 13px; line-height: 1.5; color: var(--muted); }
+    .file-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .file-chip { padding: 6px 10px; border-radius: var(--r-pill); background: rgba(var(--tint), 0.06); font-size: 13px; color: var(--text); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* Модули и дни */
+    .module { margin-bottom: 12px; }
+    .module:last-child { margin-bottom: 0; }
+    .module-head { display: flex; align-items: flex-start; gap: 12px; }
+    .module-head .check-row { margin: 0; flex: 1; }
+    .module-head .check-row span { font-size: 15px; line-height: 1.4; color: var(--text); }
+    .module-body { margin-top: 16px; }
+    .module.is-off .module-body { display: none; }
+    .module-dates { display: grid; gap: 0 12px; grid-template-columns: 1fr 1fr; }
+    @media (min-width: 640px) { .module-dates { grid-template-columns: 1fr 1fr 120px; } }
+    .warn-list { margin: 4px 0 12px; padding: 10px 14px; border-radius: var(--r-btn); background: var(--warn-soft); color: var(--warn); font-size: 13px; line-height: 1.5; }
+    .warn-list:empty { display: none; }
+    .days { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+    .day-row { display: grid; grid-template-columns: 96px 60px 1fr; gap: 8px; align-items: start; }
+    .day-row .day-date { padding-top: 12px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .day-row .day-date b { display: block; color: var(--text); font-weight: 500; }
+    .day-row input, .day-row textarea {
+      width: 100%; min-height: 44px; padding: 11px 12px; border-radius: var(--r-btn);
+      border: 1px solid rgba(var(--tint), 0.12); background: rgba(var(--tint), 0.03); color: var(--text);
+      font: inherit; font-size: 15px; line-height: 1.4;
+    }
+    .day-row textarea { resize: vertical; min-height: 44px; height: 64px; }
+    .day-row input:focus, .day-row textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--brand-soft); }
+    .day-row input { text-align: center; font-variant-numeric: tabular-nums; }
+    @media (max-width: 559px) {
+      .day-row { grid-template-columns: 1fr 64px; }
+      .day-row textarea { grid-column: 1 / -1; }
+      .day-row .day-date { padding-top: 0; align-self: center; }
+    }
+    .days-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .days-foot .btn { min-height: 36px; padding: 0 14px; font-size: 14px; }
+    .ai-badge { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); }
+
+    /* Отчёт */
+    .report { display: none; }
+    .report.is-shown { display: block; }
+    .summary { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .issue { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; padding: 12px 0; border-bottom: 1px solid rgba(var(--tint), 0.08); font-size: 14px; line-height: 1.5; }
+    .issue:last-child { border-bottom: 0; }
+    .issue .status { margin-top: 1px; }
+    .issue-doc { font-size: 12px; color: var(--muted); }
+    .doc-result { padding: 14px 0; border-bottom: 1px solid rgba(var(--tint), 0.08); font-size: 14px; line-height: 1.5; }
+    .doc-result:last-child { border-bottom: 0; }
+    .doc-result-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 500; }
+    .doc-result ul { margin: 6px 0 0 18px; color: var(--muted); }
+    .privacy { display: flex; gap: 12px; align-items: flex-start; font-size: 13px; line-height: 1.5; color: var(--muted); }
+    .privacy svg { flex-shrink: 0; width: 18px; height: 18px; margin-top: 1px; color: var(--accent); }
+    .sticky-actions { position: sticky; bottom: 12px; z-index: 5; }
+    .btn[hidden] { display: none; }
+    .btn-spin { display: none; }
+    .btn.is-busy .btn-spin { display: inline-block; }
+    .gate { text-align: center; }
+    .gate .btn-group { justify-content: center; max-width: 420px; margin: 20px auto 0; }
+  </style>
+  <link rel="stylesheet" href="theme.css?v=20261110">
+  <link rel="stylesheet" href="motion.css?v=20261110">
+  <script src="motion.js?v=20261110" defer></script>
+  <!-- Yandex.Metrika counter (без Вебвизора: на странице вводятся персональные данные) -->
+  <script type="text/javascript">
+    (function(m,e,t,r,i,k,a){
+        m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
+        m[i].l=1*new Date();
+        for (var j = 0; j < document.scripts.length; j++) {if (document.scripts[j].src === r) { return; }}
+        k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)
+    })(window, document,'script','https://mc.yandex.ru/metrika/tag.js?id=115190156', 'ym');
+
+    ym(115190156, 'init', {ssr:true, webvisor:false, clickmap:false, referrer: document.referrer, url: location.href, accurateTrackBounce:true, trackLinks:true});
+  </script>
+  <!-- /Yandex.Metrika counter -->
+</head>
+<body class="page">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Z"/><path d="M14 3v6h6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/></symbol>
+  </svg>
+
+  <header>
+    <nav class="navbar navbar--simple" aria-label="Навигация">
+      <a class="brand" href="index.html" aria-label="Практикант Ру — на главную">
+        <img class="brand-mark" src="./immages/Логотип.png" alt="" width="31" height="24">
+        <img class="brand-full" src="./immages/Название.png" alt="Практикант Ру" width="138" height="32">
+      </a>
+      <div class="nav-links">
+        <a class="nav-link" href="index.html">Главная</a>
+        <a class="nav-link" href="documents.html" aria-current="page">Документы</a>
+        <a class="nav-link" href="index.html#pricing">Тарифы</a>
+      </div>
+      <div class="nav-actions">
+        <a class="nav-link" href="cabinet.html">Личный кабинет</a>
+        <button class="theme-toggle" type="button" aria-label="Сменить тему"></button>
+      </div>
+    </nav>
+  </header>
+
+  <main class="page-main page-main--narrow">
+    <div class="page-head">
+      <span class="eyebrow">Инструменты · бесплатно</span>
+      <h1 class="page-title">Документы практики</h1>
+      <p class="page-sub">Заполним бланки вашего колледжа и проверим готовые документы на ошибки: даты, часы, ФИО, компетенции.</p>
+    </div>
+
+    <section class="card-panel gate" id="gate" hidden>
+      <h2>Войдите, чтобы продолжить</h2>
+      <p class="lead">Инструменты бесплатные, нужен только аккаунт — так мы защищаем сервис от злоупотреблений.</p>
+      <div class="btn-group">
+        <a class="btn btn--gold btn--lg" href="login.html">Войти</a>
+        <a class="btn btn--dark btn--lg" href="register.html">Регистрация</a>
+      </div>
+    </section>
+
+    <div id="app" hidden>
+      <nav class="seg docs-tabs" aria-label="Режим">
+        <button class="seg-btn active" type="button" data-tab="fill"><svg><use href="#i-file"/></svg>Заполнить</button>
+        <button class="seg-btn" type="button" data-tab="check"><svg><use href="#i-check"/></svg>Проверить</button>
+      </nav>
+
+      <div class="alert alert--err" id="error" role="alert"></div>
+
+      <!-- ============ Заполнить ============ -->
+      <form class="panel docs-stack" id="fillPanel" novalidate>
+        <section class="card-panel">
+          <h2>1. Бланки</h2>
+          <p class="lead">Выберите колледж из библиотеки или загрузите бланки своего — мы найдём в них поля сами.</p>
+          <div class="fields-2">
+            <div class="field">
+              <label for="college">Колледж</label>
+              <select id="college"></select>
+            </div>
+            <div class="field">
+              <label for="specialty">Специальность</label>
+              <select id="specialty"></select>
+            </div>
+          </div>
+          <div id="ownBlanks" hidden>
+            <label class="drop" id="fillDrop">
+              <input type="file" id="fillFiles" accept=".docx" multiple>
+              <b>Перетащите бланки .docx или нажмите</b>
+              <span>Дневник, договор, аттестационные листы — до 12 файлов по 5 МБ. Файлы .doc сначала пересохраните в .docx</span>
+            </label>
+            <div class="file-list" id="fillFileList"></div>
+          </div>
+        </section>
+
+        <section class="card-panel">
+          <h2>2. Студент</h2>
+          <p class="lead">Как в зачётке: эти данные попадут во все документы одинаково.</p>
+          <div class="fields-3">
+            <div class="field"><label for="studentFio">ФИО полностью</label><input id="studentFio" maxlength="200" placeholder="Иванов Иван Иванович" autocomplete="name"></div>
+            <div class="field"><label for="course">Курс</label><input id="course" maxlength="10" inputmode="numeric" placeholder="3"></div>
+            <div class="field"><label for="group">Группа</label><input id="group" maxlength="200" placeholder="ИСП-31"></div>
+          </div>
+          <div class="field"><label for="collegeSupervisorFio">Руководитель практики от колледжа</label><input id="collegeSupervisorFio" maxlength="200" placeholder="Кузнецова А.А."></div>
+        </section>
+
+        <section class="card-panel">
+          <h2>3. Организация</h2>
+          <p class="lead">Где проходите практику. Реквизиты нужны для договора — их можно взять с сайта организации или из выписки ЕГРЮЛ.</p>
+          <div class="field"><label for="orgName">Название</label><input id="orgName" maxlength="200" placeholder="ООО «Ромашка»"></div>
+          <div class="field"><label for="orgAddress">Адрес <span class="optional">— он же место прохождения практики</span></label><input id="orgAddress" maxlength="200" placeholder="г. Екатеринбург, ул. Ленина, д. 1"></div>
+          <div class="fields-2">
+            <div class="field"><label for="orgInn">ИНН</label><input id="orgInn" maxlength="20" inputmode="numeric"></div>
+            <div class="field"><label for="orgOgrn">ОГРН</label><input id="orgOgrn" maxlength="20" inputmode="numeric"></div>
+            <div class="field"><label for="orgPhone">Телефон <span class="optional">— необязательно</span></label><input id="orgPhone" maxlength="40" inputmode="tel"></div>
+            <div class="field"><label for="orgEmail">E-mail <span class="optional">— необязательно</span></label><input id="orgEmail" maxlength="120" inputmode="email"></div>
+            <div class="field"><label for="orgHeadPosition">Должность руководителя</label><input id="orgHeadPosition" maxlength="200" placeholder="Генеральный директор"></div>
+            <div class="field"><label for="orgHeadName">Руководитель (И.О. Фамилия)</label><input id="orgHeadName" maxlength="200" placeholder="П.П. Петров"></div>
+            <div class="field"><label for="orgHeadPositionGen">Должность в договоре «в лице…»</label><input id="orgHeadPositionGen" maxlength="200" placeholder="генерального директора"><small>В родительном падеже</small></div>
+            <div class="field"><label for="orgHeadNameGen">Руководитель «в лице…»</label><input id="orgHeadNameGen" maxlength="200" placeholder="П.П. Петрова"><small>В родительном падеже</small></div>
+            <div class="field"><label for="orgBasis">Действует на основании</label><input id="orgBasis" maxlength="200" value="Устава"></div>
+            <div class="field"><label for="orgSupervisorFio">Руководитель практики от организации</label><input id="orgSupervisorFio" maxlength="200" placeholder="Сидоров С.С."></div>
+          </div>
+          <div class="field"><label for="orgActivity">Чем занимается организация <span class="optional">— для черновика дневника</span></label><input id="orgActivity" maxlength="200" placeholder="Например: разработка сайтов и интернет-магазинов"><small>Без названий и имён: этот текст уходит в ИИ.</small></div>
+        </section>
+
+        <section class="card-panel">
+          <h2>4. Договор</h2>
+          <p class="lead">Если дату и номер даёт колледж — оставьте пустыми, впишете от руки.</p>
+          <div class="fields-2">
+            <div class="field"><label for="contractDate">Дата договора <span class="optional">— необязательно</span></label><input type="date" id="contractDate"></div>
+            <div class="field"><label for="contractNumber">Номер договора <span class="optional">— необязательно</span></label><input id="contractNumber" maxlength="30"></div>
+          </div>
+        </section>
+
+        <section class="card-panel">
+          <h2>5. Сроки и дневник</h2>
+          <p class="lead">Отметьте модули, укажите даты и часы из приказа или методички. Мы разложим часы по рабочим дням с учётом выходных и праздников.</p>
+          <label class="check-row" for="sixDayWeek"><input type="checkbox" id="sixDayWeek"><span>Шестидневная рабочая неделя (суббота — рабочий день)</span></label>
+          <div id="modules" style="margin-top:16px"></div>
+        </section>
+
+        <div class="sticky-actions">
+          <button class="btn btn--gold btn--lg btn--block" type="submit" id="fillBtn"><span class="btn-spin" aria-hidden="true"></span><span class="btn-label">Заполнить и скачать документы</span></button>
+        </div>
+
+        <section class="card-panel report" id="fillReport" aria-live="polite">
+          <h2>Готово</h2>
+          <p class="lead">Архив скачан. Проверьте документы и распечатайте. Ниже — что заполнилось и что осталось.</p>
+          <div id="fillReportList"></div>
+          <div class="btn-group">
+            <button class="btn btn--dark btn--lg" type="button" id="downloadAgain">Скачать ещё раз</button>
+          </div>
+        </section>
+
+        <p class="privacy"><svg><use href="#i-shield"/></svg><span>Мы не храним загруженные файлы и данные анкеты: документы собираются в памяти и сразу отдаются вам. В ИИ уходят только специальность, компетенции, даты и описание сферы организации — без ФИО и реквизитов.</span></p>
+      </form>
+
+      <!-- ============ Проверить ============ -->
+      <form class="panel docs-stack" id="checkPanel" novalidate hidden>
+        <section class="card-panel">
+          <h2>Проверка документов</h2>
+          <p class="lead">Загрузите заполненные документы одним комплектом — так мы сверим их между собой: ФИО, организацию, сроки, часы в дневнике, выходные и праздники, компетенции по ФГОС.</p>
+          <label class="drop" id="checkDrop">
+            <input type="file" id="checkFiles" accept=".docx" multiple>
+            <b>Перетащите документы .docx или нажмите</b>
+            <span>До 12 файлов по 5 МБ</span>
+          </label>
+          <div class="file-list" id="checkFileList"></div>
+          <div class="fields-2" style="margin-top:20px">
+            <div class="field">
+              <label for="checkSpecialty">Специальность</label>
+              <select id="checkSpecialty"><option value="">Определить автоматически</option></select>
+            </div>
+          </div>
+          <label class="check-row" for="checkSixDay"><input type="checkbox" id="checkSixDay"><span>У меня шестидневная неделя</span></label>
+          <label class="check-row" for="checkAi" id="checkAiRow"><input type="checkbox" id="checkAi" checked><span>Смысловая проверка записей дневника с помощью ИИ — найдёт пустые, повторяющиеся и не относящиеся к компетенциям записи. ФИО и реквизиты скрываются до отправки.</span></label>
+          <button class="btn btn--gold btn--lg btn--block" type="submit" id="checkBtn" style="margin-top:8px"><span class="btn-spin" aria-hidden="true"></span><span class="btn-label">Проверить</span></button>
+        </section>
+
+        <section class="card-panel report" id="checkReport" aria-live="polite">
+          <h2 id="checkTitle">Результат проверки</h2>
+          <div class="summary" id="checkSummary"></div>
+          <div id="checkIssues"></div>
+        </section>
+
+        <p class="privacy"><svg><use href="#i-shield"/></svg><span>Файлы проверяются в памяти и не сохраняются. Нужна помощь с исправлением? <a class="link-gold" href="index.html#pricing">Тарифы PRO и Эксперт</a> — оформим документы за вас.</span></p>
+      </form>
+    </div>
+  </main>
+
+  <footer class="footer-mini">
+    <div class="footer-legal">
+      <p>© 2026 Практика Онлайн · <a href="privacy-policy.html#offer">Публичная оферта</a> · <a href="privacy-policy.html#policy">Политика обработки персональных данных</a> · <a href="mailto:info@online-praktikant.ru">info@online-praktikant.ru</a></p>
+      <p>ИП Маслов Анатолий Фёдорович · ИНН 660406410563 · ОГРНИП 326965800300719</p>
+    </div>
+  </footer>
+
+  <script src="auth.js?v=20261217"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const errEl = $("error");
+    let catalog = null;
+    let lastZip = null;
+    const plans = {};      // код модуля → [{date, hours, text}]
+
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const fmtDate = (iso) => { const [y, m, d] = iso.split("-"); return `${d}.${m}.${y}`; };
+    const WD = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
+
+    function showErr(msg, ok = false) {
+      errEl.className = ok ? "alert alert--ok" : "alert alert--err";
+      errEl.textContent = msg;
+      errEl.style.display = msg ? "block" : "none";
+      if (msg) errEl.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    function busy(btn, on) {
+      btn.classList.toggle("is-busy", on);
+      btn.disabled = on;
+    }
+    async function postForm(url, formData) {
+      const res = await fetch(url, {
+        method: "POST", body: formData, credentials: "include",
+        headers: { "X-Device-Fingerprint": Auth.getDeviceFingerprint() },
+      });
+      let payload = {};
+      try { payload = await res.json(); } catch (_) { payload = {}; }
+      if (!res.ok) return { ok: false, error: payload.error || `Ошибка ${res.status}` };
+      return { ok: true, ...payload };
+    }
+
+    // ---------- вкладки ----------
+    document.querySelectorAll("[data-tab]").forEach((btn) => btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("active", b === btn));
+      $("fillPanel").hidden = btn.dataset.tab !== "fill";
+      $("checkPanel").hidden = btn.dataset.tab !== "check";
+      showErr("");
+    }));
+
+    // ---------- загрузка файлов ----------
+    function bindDrop(dropId, inputId, listId) {
+      const drop = $(dropId), input = $(inputId), list = $(listId);
+      const render = () => { list.innerHTML = [...input.files].map((f) => `<span class="file-chip">${esc(f.name)}</span>`).join(""); };
+      input.addEventListener("change", render);
+      ["dragenter", "dragover"].forEach((e) => drop.addEventListener(e, () => drop.classList.add("is-over")));
+      ["dragleave", "drop"].forEach((e) => drop.addEventListener(e, () => drop.classList.remove("is-over")));
+      drop.addEventListener("drop", () => setTimeout(render, 0));
+    }
+    bindDrop("fillDrop", "fillFiles", "fillFileList");
+    bindDrop("checkDrop", "checkFiles", "checkFileList");
+
+    // ---------- справочник ----------
+    function currentSpec() { return catalog.specialties.find((s) => s.code === $("specialty").value); }
+
+    function renderSelects() {
+      $("college").innerHTML = catalog.colleges.map((c) => `<option value="${esc(c.slug)}">${esc(c.name)}</option>`).join("")
+        + `<option value="">Другой колледж — загружу свои бланки</option>`;
+      const specOptions = catalog.specialties.map((s) => `<option value="${esc(s.code)}">${esc(s.code)} ${esc(s.name)}</option>`).join("");
+      $("specialty").innerHTML = specOptions;
+      $("checkSpecialty").innerHTML = `<option value="">Определить автоматически</option>` + specOptions;
+      $("college").addEventListener("change", () => { $("ownBlanks").hidden = $("college").value !== ""; });
+      $("specialty").addEventListener("change", renderModules);
+      if (!catalog.aiEnabled) {
+        $("checkAi").checked = false;
+        $("checkAiRow").style.display = "none";
+      }
+    }
+
+    function renderModules() {
+      const spec = currentSpec();
+      $("modules").innerHTML = spec.modules.map((m) => `
+        <div class="card-inner module" data-code="${esc(m.code)}">
+          <div class="module-head">
+            <label class="check-row"><input type="checkbox" class="mod-on" checked><span><b>${esc(m.code)}</b> ${esc(m.name)}</span></label>
+          </div>
+          <div class="module-body">
+            <div class="module-dates">
+              <div class="field"><label>Начало</label><input type="date" class="mod-start"></div>
+              <div class="field"><label>Окончание</label><input type="date" class="mod-end"></div>
+              <div class="field"><label>Часов</label><input type="number" class="mod-hours" min="1" max="1000" value="72"></div>
+            </div>
+            <div class="warn-list"></div>
+            <div class="days"></div>
+            <div class="days-foot">
+              <span class="days-total"></span>
+              <span class="btn-group" style="margin:0">
+                <button class="btn btn--dark mod-plan" type="button">Рассчитать дни</button>
+                <button class="btn btn--dark mod-ai" type="button" hidden><span class="btn-spin" aria-hidden="true"></span><span class="btn-label">✦ Черновик записей</span></button>
+              </span>
+            </div>
+          </div>
+        </div>`).join("");
+      $("modules").querySelectorAll(".module").forEach(bindModule);
+    }
+
+    function moduleInput(box) {
+      return {
+        code: box.dataset.code,
+        start: box.querySelector(".mod-start").value,
+        end: box.querySelector(".mod-end").value,
+        hours: Number(box.querySelector(".mod-hours").value || 0),
+      };
+    }
+
+    function readDays(box) {
+      return [...box.querySelectorAll(".day-row")].map((row) => ({
+        date: row.dataset.date,
+        hours: Number(row.querySelector("input").value || 0),
+        text: row.querySelector("textarea").value.trim(),
+      }));
+    }
+
+    function updateTotal(box) {
+      const days = readDays(box);
+      const sum = days.reduce((a, d) => a + d.hours, 0);
+      const need = Number(box.querySelector(".mod-hours").value || 0);
+      box.querySelector(".days-total").textContent = days.length
+        ? `${days.length} раб. дн. · ${sum} из ${need} ч${sum !== need ? " — не сходится!" : ""}` : "";
+    }
+
+    function renderDays(box, days) {
+      box.querySelector(".days").innerHTML = days.map((d) => {
+        const dt = new Date(d.date + "T00:00:00");
+        return `<div class="day-row" data-date="${esc(d.date)}">
+          <div class="day-date"><b>${fmtDate(d.date)}</b>${WD[dt.getDay()]}</div>
+          <input type="number" min="0" max="24" value="${esc(d.hours)}" aria-label="Часов ${fmtDate(d.date)}">
+          <textarea maxlength="600" placeholder="Что делали в этот день" aria-label="Работы ${fmtDate(d.date)}">${esc(d.text || "")}</textarea>
+        </div>`;
+      }).join("");
+      box.querySelectorAll(".day-row input").forEach((i) => i.addEventListener("input", () => updateTotal(box)));
+      box.querySelector(".mod-ai").hidden = days.length === 0;
+      updateTotal(box);
+    }
+
+    async function planModule(box) {
+      const m = moduleInput(box);
+      if (!m.start || !m.end || !m.hours) { showErr(`${m.code}: укажите даты и количество часов`); return false; }
+      const res = await Auth._request("/api/practice/plan", {
+        method: "POST",
+        body: { specialty: $("specialty").value, sixDayWeek: $("sixDayWeek").checked, modules: [m] },
+      });
+      if (!res.ok) { showErr(res.error); return false; }
+      showErr("");
+      const plan = res.modules[0];
+      const old = Object.fromEntries(readDays(box).map((d) => [d.date, d.text]));
+      box.querySelector(".warn-list").innerHTML = plan.warnings.map(esc).join("<br>");
+      renderDays(box, plan.days.map((d) => ({ ...d, text: old[d.date] || "" })));
+      return true;
+    }
+
+    function bindModule(box) {
+      box.querySelector(".mod-on").addEventListener("change", (e) => box.classList.toggle("is-off", !e.target.checked));
+      box.querySelector(".mod-plan").addEventListener("click", () => planModule(box));
+      box.querySelector(".mod-hours").addEventListener("input", () => updateTotal(box));
+      box.querySelector(".mod-ai").addEventListener("click", async (e) => {
+        const btn = e.currentTarget;
+        const days = readDays(box);
+        if (days.some((d) => d.text) && !confirm("Заменить уже написанные записи черновиком?")) return;
+        busy(btn, true);
+        const res = await Auth._request("/api/practice/diary-draft", {
+          method: "POST",
+          body: { specialty: $("specialty").value, orgActivity: $("orgActivity").value, module: { ...moduleInput(box), entries: days } },
+        });
+        busy(btn, false);
+        if (!res.ok) { showErr(res.error); return; }
+        showErr(res.note || "", true);
+        renderDays(box, days.map((d, i) => ({ ...d, text: res.entries[i] || d.text })));
+      });
+    }
+
+    // ---------- заполнение ----------
+    const FIELDS = ["studentFio", "course", "group", "collegeSupervisorFio", "orgName", "orgAddress", "orgInn", "orgOgrn", "orgPhone",
+      "orgEmail", "orgHeadPosition", "orgHeadName", "orgHeadPositionGen", "orgHeadNameGen", "orgBasis", "orgSupervisorFio", "contractNumber"];
+
+    function downloadZip() {
+      if (!lastZip) return;
+      const bin = atob(lastZip.data);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([bytes], { type: "application/zip" }));
+      const a = Object.assign(document.createElement("a"), { href: url, download: lastZip.name });
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    }
+    $("downloadAgain").addEventListener("click", downloadZip);
+
+    function renderFillReport(report) {
+      $("fillReportList").innerHTML = report.map((r) => {
+        const pill = r.status === "ok" ? `<span class="status status--active">заполнен</span>`
+          : r.status === "skipped" ? `<span class="status status--none">пропущен</span>` : `<span class="status status--rejected">ошибка</span>`;
+        let body = "";
+        if (r.status !== "ok") body = `<ul><li>${esc(r.message)}</li></ul>`;
+        else {
+          const items = [];
+          if (r.leftBlank.length) items.push(`<li>Не нашли данных для: ${r.leftBlank.map(esc).join("; ")}</li>`);
+          if (r.forSupervisor.length) items.push(`<li>Заполняет руководитель практики: ${r.forSupervisor.map(esc).join("; ")}</li>`);
+          body = items.length ? `<ul>${items.join("")}</ul>` : "";
+        }
+        return `<div class="doc-result"><div class="doc-result-head"><span>${esc(r.title)}</span>${pill}</div>${body}</div>`;
+      }).join("");
+    }
+
+    $("fillPanel").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      showErr("");
+      const boxes = [...document.querySelectorAll(".module")].filter((b) => b.querySelector(".mod-on").checked);
+      if (!boxes.length) { showErr("Отметьте хотя бы один модуль"); return; }
+      for (const box of boxes) {
+        if (!box.querySelector(".day-row") && !(await planModule(box))) return;
+      }
+      const data = { college: $("college").value, specialty: $("specialty").value, sixDayWeek: $("sixDayWeek").checked };
+      FIELDS.forEach((f) => { data[f] = $(f).value.trim(); });
+      data.contractDate = $("contractDate").value || null;
+      data.modules = boxes.map((box) => ({ ...moduleInput(box), entries: readDays(box) }));
+      const fd = new FormData();
+      fd.append("data", JSON.stringify(data));
+      if (!data.college) {
+        const files = [...$("fillFiles").files];
+        if (!files.length) { showErr("Загрузите бланки .docx своего колледжа"); return; }
+        files.forEach((f) => fd.append("files", f));
+      }
+      const btn = $("fillBtn");
+      busy(btn, true);
+      const res = await postForm("/api/practice/fill", fd);
+      busy(btn, false);
+      if (!res.ok) { showErr(res.error); return; }
+      lastZip = { data: res.zip, name: res.zipName };
+      downloadZip();
+      renderFillReport(res.report);
+      $("fillReport").classList.add("is-shown");
+      $("fillReport").scrollIntoView({ behavior: "smooth", block: "start" });
+      if (window.ym) ym(115190156, "reachGoal", "docs_fill");
+    });
+
+    // ---------- проверка ----------
+    const LEVELS = {
+      error: ["status--rejected", "ошибка"], warning: ["status--pending", "проверьте"],
+      info: ["status--active", "ок"], notice: ["status--none", "инфо"],
+    };
+
+    $("checkPanel").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      showErr("");
+      const files = [...$("checkFiles").files];
+      if (!files.length) { showErr("Загрузите документы .docx"); return; }
+      const fd = new FormData();
+      files.forEach((f) => fd.append("files", f));
+      fd.append("specialty", $("checkSpecialty").value);
+      fd.append("sixDayWeek", $("checkSixDay").checked ? "true" : "false");
+      fd.append("useAi", $("checkAi").checked ? "true" : "false");
+      const btn = $("checkBtn");
+      busy(btn, true);
+      const res = await postForm("/api/practice/check", fd);
+      busy(btn, false);
+      if (!res.ok) { showErr(res.error); return; }
+      const s = res.summary;
+      $("checkTitle").textContent = s.error ? "Найдены ошибки" : s.warning ? "Есть что проверить" : "Ошибок не найдено";
+      $("checkSummary").innerHTML =
+        `<span class="status status--rejected">ошибок: ${s.error}</span>` +
+        `<span class="status status--pending">предупреждений: ${s.warning}</span>` +
+        `<span class="status status--none">документов: ${res.documents.length}</span>`;
+      $("checkIssues").innerHTML = res.issues.length ? res.issues.map((i) => {
+        const [cls, label] = LEVELS[i.level] || LEVELS.info;
+        return `<div class="issue"><span class="status ${cls}">${label}</span><div>${esc(i.message)}<div class="issue-doc">${esc(i.doc)}</div></div></div>`;
+      }).join("") : `<p class="lead">Документы согласованы между собой. Можно сдавать.</p>`;
+      $("checkReport").classList.add("is-shown");
+      $("checkReport").scrollIntoView({ behavior: "smooth", block: "start" });
+      if (window.ym) ym(115190156, "reachGoal", "docs_check");
+    });
+
+    // ---------- старт ----------
+    (async () => {
+      const user = await Auth.currentUser();
+      if (!user) { $("gate").hidden = false; return; }
+      const res = await Auth._request("/api/practice/catalog");
+      if (!res.ok) { $("app").hidden = false; showErr(res.error); return; }
+      catalog = res;
+      $("app").hidden = false;
+      renderSelects();
+      renderModules();
+      if (user.name) $("studentFio").placeholder = user.name;
+    })();
+  </script>
+</body>
+</html>

@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.staticfiles import StaticFiles
 
+from app.api.practice_routes import router as practice_router
 from app.api.routes import router as api_router
 from app.core.config import get_settings
 from app.db.init_db import init_db
@@ -24,6 +25,7 @@ PUBLIC_FILES = {
     "login.html",
     "register.html",
     "cabinet.html",
+    "documents.html",
     "apply.html",
     "admin.html",
     "admin.js",
@@ -187,6 +189,7 @@ async def security_headers(request: Request, call_next):
 
 
 app.include_router(api_router)
+app.include_router(practice_router)
 
 
 @app.get("/")

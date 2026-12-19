@@ -68,6 +68,14 @@ class Settings(BaseSettings):
     # Сколько ждём оплату, прежде чем заявка станет «Не оплачена».
     payment_ttl_minutes: int = 60
 
+    # Языковая модель (OpenAI-совместимый API). Пустой LLM_API_KEY = функции ИИ отключены.
+    llm_api_key: str = ""
+    llm_base_url: str = "https://api.apibazaar.shop/v1"
+    llm_model: str = "gemini-2.5-flash"
+    llm_timeout_seconds: int = 45
+    # low / medium / high; пусто = не передавать. «low» у Gemini через шлюз отключает скрытые размышления.
+    llm_reasoning_effort: str = "low"
+
     @property
     def payments_enabled(self) -> bool:
         return bool(self.yookassa_shop_id.strip() and self.yookassa_secret_key.strip())

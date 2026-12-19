@@ -24,6 +24,17 @@
       }
     }
     .docs-tabs { margin-bottom: 24px; }
+    .field small.field-msg:empty { display: none; }
+    .field.is-invalid input { border-color: var(--err, #d0473b); }
+    .field.is-invalid small.field-msg { color: var(--err, #d0473b); }
+    .decline-box { grid-column: 1 / -1; margin: -4px 0 16px; padding: 12px 14px; border-radius: var(--r-btn); background: rgba(var(--tint), 0.04); border: 1px solid var(--line); }
+    .decline-preview { margin: 0; font-size: 14px; color: var(--muted); }
+    .decline-preview b { color: var(--text); font-weight: 600; }
+    .decline-edit { margin-top: 8px; font-size: 14px; }
+    .decline-edit summary { cursor: pointer; color: var(--accent); }
+    .decline-edit .fields-2 { margin-top: 12px; }
+    .day-row textarea.is-empty { border-color: var(--err, #d0473b); }
+    .report-warnings { margin: 0 0 16px; padding: 12px 16px 12px 32px; border-radius: var(--r-btn); background: var(--warn-soft); color: var(--text); font-size: 14px; line-height: 1.5; }
     /* Поиск специальности */
     .combo { position: relative; }
     .combo-input { padding-right: 36px; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
@@ -222,7 +233,9 @@
             <div class="field"><label for="course">Курс</label><input id="course" maxlength="10" inputmode="numeric" placeholder="3"></div>
             <div class="field"><label for="group">Группа</label><input id="group" maxlength="200" placeholder="ИСП-31"></div>
           </div>
-          <div class="field"><label for="collegeSupervisorFio">Руководитель практики от колледжа</label><input id="collegeSupervisorFio" maxlength="200" placeholder="Кузнецова А.А."></div>
+          <div class="field"><label for="studentGender">Пол <span class="optional">— для «прошёл / прошла» в документах</span></label>
+            <select id="studentGender"><option value="">Определить по ФИО</option><option value="m">Мужской</option><option value="f">Женский</option></select></div>
+          <div class="field"><label for="collegeSupervisorFio">Руководитель практики от колледжа</label><input id="collegeSupervisorFio" maxlength="200" placeholder="Кузнецова А. А." data-person><small class="field-msg"></small></div>
         </section>
 
         <section class="card-panel" data-reveal>
@@ -231,16 +244,24 @@
           <div class="field"><label for="orgName">Название</label><input id="orgName" maxlength="200" placeholder="ООО «Ромашка»"></div>
           <div class="field"><label for="orgAddress">Адрес <span class="optional">— он же место прохождения практики</span></label><input id="orgAddress" maxlength="200" placeholder="г. Екатеринбург, ул. Ленина, д. 1"></div>
           <div class="fields-2">
-            <div class="field"><label for="orgInn">ИНН</label><input id="orgInn" maxlength="20" inputmode="numeric"></div>
-            <div class="field"><label for="orgOgrn">ОГРН</label><input id="orgOgrn" maxlength="20" inputmode="numeric"></div>
+            <div class="field"><label for="orgInn">ИНН</label><input id="orgInn" maxlength="12" inputmode="numeric" placeholder="10 цифр"><small class="field-msg"></small></div>
+            <div class="field"><label for="orgOgrn">ОГРН</label><input id="orgOgrn" maxlength="15" inputmode="numeric" placeholder="13 цифр"><small class="field-msg"></small></div>
             <div class="field"><label for="orgPhone">Телефон <span class="optional">— необязательно</span></label><input id="orgPhone" maxlength="40" inputmode="tel"></div>
             <div class="field"><label for="orgEmail">E-mail <span class="optional">— необязательно</span></label><input id="orgEmail" maxlength="120" inputmode="email"></div>
-            <div class="field"><label for="orgHeadPosition">Должность руководителя</label><input id="orgHeadPosition" maxlength="200" placeholder="Генеральный директор"></div>
-            <div class="field"><label for="orgHeadName">Руководитель (И.О. Фамилия)</label><input id="orgHeadName" maxlength="200" placeholder="П.П. Петров"></div>
-            <div class="field"><label for="orgHeadPositionGen">Должность в договоре «в лице…»</label><input id="orgHeadPositionGen" maxlength="200" placeholder="генерального директора"><small>В родительном падеже</small></div>
-            <div class="field"><label for="orgHeadNameGen">Руководитель «в лице…»</label><input id="orgHeadNameGen" maxlength="200" placeholder="П.П. Петрова"><small>В родительном падеже</small></div>
+            <div class="field"><label for="orgHeadPosition">Должность руководителя</label><input id="orgHeadPosition" maxlength="200" placeholder="Генеральный директор"><small class="field-msg"></small></div>
+            <div class="field"><label for="orgHeadName">Руководитель (Фамилия И. О.)</label><input id="orgHeadName" maxlength="200" placeholder="Петров П. П." data-person><small class="field-msg"></small></div>
+            <div class="decline-box" id="declineBox" hidden>
+              <p class="decline-preview">В договоре: «в лице <b id="declineText"></b>»</p>
+              <details class="decline-edit">
+                <summary>Склонение неверное? Исправить</summary>
+                <div class="fields-2">
+                  <div class="field"><label for="orgHeadPositionGen">Должность «в лице…»</label><input id="orgHeadPositionGen" maxlength="200"></div>
+                  <div class="field"><label for="orgHeadNameGen">Руководитель «в лице…»</label><input id="orgHeadNameGen" maxlength="200"></div>
+                </div>
+              </details>
+            </div>
             <div class="field"><label for="orgBasis">Действует на основании</label><input id="orgBasis" maxlength="200" value="Устава"></div>
-            <div class="field"><label for="orgSupervisorFio">Руководитель практики от организации</label><input id="orgSupervisorFio" maxlength="200" placeholder="Сидоров С.С."></div>
+            <div class="field"><label for="orgSupervisorFio">Руководитель практики от организации</label><input id="orgSupervisorFio" maxlength="200" placeholder="Сидоров С. С." data-person><small class="field-msg"></small></div>
           </div>
           <div class="field"><label for="orgActivity">Чем занимается организация <span class="optional">— для черновика дневника</span></label><input id="orgActivity" maxlength="200" placeholder="Например: разработка сайтов и интернет-магазинов"><small>Без названий и имён: этот текст уходит в ИИ.</small></div>
         </section>
@@ -268,6 +289,7 @@
         <section class="card-panel report" id="fillReport" aria-live="polite">
           <h2>Готово</h2>
           <p class="lead">Архив скачан. Проверьте документы и распечатайте. Ниже — что заполнилось и что осталось.</p>
+          <ul class="report-warnings" id="fillWarnings" hidden></ul>
           <div id="fillReportList"></div>
           <div class="btn-group">
             <button class="btn btn--dark btn--lg" type="button" id="downloadAgain">Скачать ещё раз</button>
@@ -355,6 +377,66 @@
       if (!res.ok) return { ok: false, status: res.status, error: payload.error || `Ошибка ${res.status}` };
       return { ok: true, ...payload };
     }
+
+    // ---------- проверки анкеты ----------
+    function checkDigits(d, w) { return w.reduce((s, k, i) => s + Number(d[i]) * k, 0) % 11 % 10; }
+    function innProblem(v) {
+      v = v.replace(/\s/g, "");
+      if (!v) return "";
+      if (!/^\d{10}$|^\d{12}$/.test(v)) return "ИНН организации — 10 цифр (у ИП — 12)";
+      const ok = v.length === 10 ? checkDigits(v, [2, 4, 10, 3, 5, 9, 4, 6, 8]) === Number(v[9])
+        : checkDigits(v, [7, 2, 4, 10, 3, 5, 9, 4, 6, 8]) === Number(v[10]) && checkDigits(v, [3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8]) === Number(v[11]);
+      return ok ? "" : "Не сходится контрольная цифра — сверьте с выпиской ЕГРЮЛ";
+    }
+    function ogrnProblem(v) {
+      v = v.replace(/\s/g, "");
+      if (!v) return "";
+      if (!/^\d{13}$|^\d{15}$/.test(v)) return "ОГРН — 13 цифр (ОГРНИП — 15)";
+      const ok = v.length === 13 ? Number(BigInt(v.slice(0, 12)) % 11n % 10n) === Number(v[12])
+        : Number(BigInt(v.slice(0, 14)) % 13n % 10n) === Number(v[14]);
+      return ok ? "" : "Не сходится контрольная цифра — сверьте с выпиской ЕГРЮЛ";
+    }
+    function personProblem(v) {
+      v = v.trim();
+      if (!v) return "";
+      if (/[A-Za-z0-9@_]/.test(v)) return "Только русские буквы";
+      const hasInitials = /(^|\s)[А-ЯЁ]\.?\s*[А-ЯЁ]?\.?(\s|$)/.test(v) || /[А-ЯЁ]\.[А-ЯЁ]/.test(v);
+      const words = v.replace(/[А-ЯЁ]\./g, " ").trim().split(/\s+/).filter(Boolean);
+      if (!hasInitials && words.length < 2) return "Добавьте инициалы: например, Петров П. П.";
+      return "";
+    }
+    function setFieldMsg(input, msg) {
+      const field = input.closest(".field");
+      field.classList.toggle("is-invalid", Boolean(msg));
+      const small = field.querySelector(".field-msg");
+      if (small) small.textContent = msg;
+    }
+    $("orgInn").addEventListener("blur", (e) => setFieldMsg(e.target, innProblem(e.target.value)));
+    $("orgOgrn").addEventListener("blur", (e) => setFieldMsg(e.target, ogrnProblem(e.target.value)));
+    document.querySelectorAll("[data-person]").forEach((i) => i.addEventListener("blur", () => setFieldMsg(i, personProblem(i.value))));
+
+    // Как руководитель попадёт в договор: «в лице генерального директора П. П. Петрова».
+    let declineSeq = 0;
+    async function updateDecline() {
+      const position = $("orgHeadPosition").value.trim(), name = $("orgHeadName").value.trim();
+      if (!position && !name) { $("declineBox").hidden = true; return; }
+      const seq = ++declineSeq;
+      const res = await Auth._request("/api/practice/decline", { method: "POST", body: { position, name } });
+      if (!res.ok || seq !== declineSeq) return;  // пришёл ответ на устаревший запрос
+      $("orgHeadPositionGen").placeholder = res.positionGen;
+      $("orgHeadNameGen").placeholder = res.nameGen;
+      const pos = $("orgHeadPositionGen").value.trim() || res.positionGen;
+      const nm = $("orgHeadNameGen").value.trim() || res.nameGen;
+      $("declineText").textContent = [pos, nm].filter(Boolean).join(" ");
+      $("declineBox").hidden = false;
+      setFieldMsg($("orgHeadPosition"), position ? (res.problems.find((p) => /должност/.test(p)) || "") : "");
+      if (res.position && res.position !== position) $("orgHeadPosition").value = res.position;
+    }
+    ["orgHeadPosition", "orgHeadName", "orgHeadPositionGen", "orgHeadNameGen"].forEach((id) => $(id).addEventListener("change", updateDecline));
+
+    document.addEventListener("input", (e) => {
+      if (e.target.matches(".day-row textarea.is-empty") && e.target.value.trim().length >= 10) e.target.classList.remove("is-empty");
+    });
 
     // ---------- вход по требованию ----------
     const GATE_TITLES = {
@@ -726,7 +808,8 @@
 
     // ---------- заполнение ----------
     const FIELDS = ["studentFio", "course", "group", "collegeSupervisorFio", "orgName", "orgAddress", "orgInn", "orgOgrn", "orgPhone",
-      "orgEmail", "orgHeadPosition", "orgHeadName", "orgHeadPositionGen", "orgHeadNameGen", "orgBasis", "orgSupervisorFio", "contractNumber"];
+      "orgEmail", "orgHeadPosition", "orgHeadName", "orgHeadPositionGen", "orgHeadNameGen", "orgBasis", "orgSupervisorFio", "contractNumber",
+      "studentGender"];
 
     function downloadZip() {
       if (!lastZip) return;
@@ -770,6 +853,24 @@
       for (const box of boxes) {
         if (!box.querySelector(".day-row") && !(await planModule(box))) return;
       }
+      const fieldErrors = [
+        ["orgInn", innProblem($("orgInn").value)], ["orgOgrn", ogrnProblem($("orgOgrn").value)],
+        ...[...document.querySelectorAll("[data-person]")].map((i) => [i.id, personProblem(i.value)]),
+      ].filter(([, msg]) => msg);
+      fieldErrors.forEach(([id, msg]) => setFieldMsg($(id), msg));
+      if (fieldErrors.length) { showErr("Исправьте отмеченные поля анкеты"); $(fieldErrors[0][0]).focus(); return; }
+      // Дневник без записей о работе колледж не примет — не отдаём такой комплект.
+      let firstEmpty = null;
+      boxes.forEach((box) => box.querySelectorAll(".day-row textarea").forEach((t) => {
+        const empty = t.value.trim().length < 10;
+        t.classList.toggle("is-empty", empty);
+        if (empty && !firstEmpty) firstEmpty = t;
+      }));
+      if (firstEmpty) {
+        showErr("В дневнике есть дни без записей о работе. Впишите их или нажмите «✦ Черновик записей» — пустой дневник колледж не примет.");
+        firstEmpty.scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
       const data = { ...specPayload(), sixDayWeek: $("sixDayWeek").checked };
       FIELDS.forEach((f) => { data[f] = $(f).value.trim(); });
       data.contractDate = $("contractDate").value || null;
@@ -786,6 +887,9 @@
       lastZip = { data: res.zip, name: res.zipName };
       downloadZip();
       renderFillReport(res.report);
+      const warns = res.warnings || [];
+      $("fillWarnings").innerHTML = warns.map((w) => `<li>${esc(w)}</li>`).join("");
+      $("fillWarnings").hidden = !warns.length;
       $("fillReport").classList.add("is-shown");
       $("fillReport").scrollIntoView({ behavior: "smooth", block: "start" });
       if (window.ym) ym(115190156, "reachGoal", "docs_fill");

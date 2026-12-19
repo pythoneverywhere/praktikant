@@ -69,6 +69,13 @@ def is_working_day(day: date, six_day_week: bool = False) -> bool:
     return True
 
 
+def is_pre_holiday(day: date, six_day_week: bool = False) -> bool:
+    """Рабочий день прямо перед нерабочим праздником (ст. 112 ТК) — по ст. 95 ТК он на час короче.
+    Перенесённые выходные (9 января, 31 декабря и т. п.) сокращения не дают."""
+    nxt = day + timedelta(days=1)
+    return is_working_day(day, six_day_week) and (nxt.month, nxt.day) in FIXED_HOLIDAYS
+
+
 def working_days(start: date, end: date, six_day_week: bool = False) -> list[date]:
     days = []
     day = start
@@ -115,14 +122,39 @@ def plan_module(
         plan.warnings.append(f"{code}: в периоде нет рабочих дней")
         return plan
     base, extra = divmod(hours, len(days))
-    plan.days = [(d, base + (1 if i < extra else 0)) for i, d in enumerate(days)]
+    hours_by_day = [base + (1 if i < extra else 0) for i in range(len(days))]
     peak = base + (1 if extra else 0)
+    # Предпраздничный день — на час короче остальных: час переносим на обычный день, если он помещается в лимит.
+    pre = [i for i, d in enumerate(days) if is_pre_holiday(d, six_day_week)]
+    normal = [i for i in range(len(days)) if i not in pre]
+    not_shortened = []
+    for i in pre:
+        top = max((hours_by_day[j] for j in normal), default=hours_by_day[i])
+        if hours_by_day[i] < top or hours_by_day[i] <= 1:
+            continue
+        target = min((j for j in normal if hours_by_day[j] + 1 <= max_hours_per_day), key=lambda j: hours_by_day[j], default=None)
+        if target is None:
+            not_shortened.append(days[i])
+            continue
+        hours_by_day[i] -= 1
+        hours_by_day[target] += 1
+    plan.days = list(zip(days, hours_by_day))
+    shortened = [d for i, d in enumerate(days) if i in pre and d not in not_shortened]
+    if shortened:
+        plan.warnings.append(
+            f"{code}: предпраздничный день {', '.join(d.strftime('%d.%m') for d in shortened)} — на час короче (ст. 95 ТК)."
+        )
+    if not_shortened:
+        plan.warnings.append(
+            f"{code}: {', '.join(d.strftime('%d.%m') for d in not_shortened)} — предпраздничный день, по ст. 95 ТК он на час короче, "
+            f"но иначе {hours} {hours_word(hours)} не помещаются в {max_hours_per_day} ч в день. Уточните часы у руководителя."
+        )
     if peak > max_hours_per_day:
         plan.warnings.append(
             f"{code}: {hours} {hours_word(hours)} на {len(days)} раб. дн. — до {peak} ч в день, больше лимита {max_hours_per_day} ч. "
             "Проверьте даты или режим недели."
         )
-    if extra:
+    if len(set(hours_by_day)) > 1 and not pre:
         plan.warnings.append(
             f"{code}: {hours} ч не делятся поровну на {len(days)} дн. — в первые {extra} дн. по {base + 1} ч, в остальные по {base} ч."
         )

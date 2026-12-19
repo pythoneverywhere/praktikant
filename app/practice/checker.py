@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 
 from app.practice import ai
-from app.practice.calendar import MONTHS_GEN, hours_word, is_holiday, working_days
+from app.practice.calendar import MONTHS_GEN, hours_word, is_holiday, is_pre_holiday, working_days
 from app.practice.catalog import module_of, specialties, specialty
 from app.practice.docx_utils import DocxError, cell_text, full_text, iter_tables, load_docx, ptext, unique_cells, all_paragraphs
 from app.practice.filler import BLANK_RE, FIO, SUPERVISOR_RE, detect_kind, modules_in
@@ -375,6 +375,8 @@ def _check_diary(d: Extracted, periods: dict, declared: dict, six_day_week: bool
             issues.append(Issue("warning", d.title, f"{_fmt(row.day)}: не указано количество часов"))
         elif row.hours > 8:
             issues.append(Issue("warning", d.title, f"{_fmt(row.day)}: {row.hours:g} ч — больше 8 часов в день"))
+        elif row.hours >= 8 and is_pre_holiday(row.day, six_day_week):
+            issues.append(Issue("warning", d.title, f"{_fmt(row.day)}: {row.hours:g} ч в предпраздничный день — по ст. 95 ТК он на час короче"))
         if len(row.text.strip()) < 10:
             issues.append(Issue("warning", d.title, f"{_fmt(row.day)}: пустая или слишком короткая запись о работе"))
     texts = Counter(_norm(r.text) for r in d.diary if len(r.text.strip()) >= 10)

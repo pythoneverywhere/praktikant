@@ -17,10 +17,12 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from docx.document import Document as DocumentObject
+from docx.oxml.ns import qn
 from docx.text.paragraph import Paragraph
 
 from app.practice.calendar import date_long, hours_word
 from app.practice.catalog import normalize_module_code
+from app.practice import people
 from app.practice.docx_utils import (
     BLANK_RE,
     append_row_like,
@@ -30,6 +32,7 @@ from app.practice.docx_utils import (
     delete_row,
     first_run_rpr,
     full_text,
+    horizontal_line_shapes,
     is_blank_line,
     iter_tables,
     load_docx,
@@ -90,18 +93,41 @@ class FillData:
     college_supervisor_fio: str = ""
     contract_date: date | None = None
     contract_number: str = ""
+    student_gender: str = ""  # m / f / "" — определить по ФИО
     modules: list[ModuleData] = field(default_factory=list)
 
+    @property
+    def gender(self) -> str:
+        return people.gender_of(self.student_fio, self.student_gender)
+
     def value(self, key: str) -> str:
+        """Значение поля в том виде, в каком его пишут в документе (формат имён и падежи единые для всего комплекта)."""
         if key == "course_group":
-            parts = [f"{self.course} курс" if self.course else "", f"группа {self.group}" if self.group else ""]
-            return ", ".join(p for p in parts if p)
+            # Подпись «Курс, группа» уже есть в бланке: «3, ИСП-31», а не «3 курс, группа ИСП-31».
+            return ", ".join(x for x in (self.course, self.group) if x)
         if key == "specialty_full":
             return f"{self.specialty_code} {self.specialty_name}".strip()
         if key == "org_premises":
-            return self.org_premises or self.org_address
-        if key in ("org_head_position_gen", "org_head_name_gen"):
-            return str(getattr(self, key) or getattr(self, key[:-4]) or "").strip()
+            if self.org_premises:
+                return self.org_premises
+            return f"помещения по адресу: {self.org_address}" if self.org_address else ""
+        if key == "student_fio":
+            return people.parse_person(self.student_fio).full() if self.student_fio else ""
+        if key == "student_fio_gen":
+            return people.person_genitive(self.student_fio, self.gender).full() if self.student_fio else ""
+        if key in ("org_supervisor_fio", "college_supervisor_fio", "org_head_name"):
+            raw = getattr(self, key)
+            return people.parse_person(raw).surname_initials() if raw else ""
+        if key == "org_head_position":
+            return people.normalize_position(self.org_head_position)
+        if key == "org_head_position_gen":
+            return self.org_head_position_gen.strip() or people.position_genitive(self.org_head_position)
+        if key == "org_head_name_gen":
+            if self.org_head_name_gen.strip():  # склонение вписано вручную — только приводим формат инициалов
+                return people.parse_person(self.org_head_name_gen).initials_surname()
+            return people.person_genitive(self.org_head_name).initials_surname() if self.org_head_name else ""
+        if key == "org_name":
+            return people.normalize_org_name(self.org_name)
         return str(getattr(self, key, "") or "").strip()
 
     def module(self, code: str) -> ModuleData | None:
@@ -126,7 +152,8 @@ class DocResult:
 # "append" — дописать после подписи, если за ней только пробелы/табуляция.
 LABEL_RULES: list[tuple[str, str, str]] = [
     (rf"{FIO}\s*(?:студента|обучающегося|практиканта)", "student_fio", "line"),
-    (r"практики\s+студента|\bСтудент(?:ка|\s*\(ка\))?", "student_fio", "line"),
+    (r"(?:практики|характеристика\s+на|на)\s+(?:студента|обучающегося)", "student_fio_gen", "line"),
+    (r"\bСтудент(?:ка|\s*\(ка\))?", "student_fio", "line"),
     (r"Курс\s*,\s*группа", "course_group", "line"),
     (r"\bКурс", "course", "line"),
     (r"\bгруппа", "group", "line"),
@@ -174,6 +201,19 @@ PEOPLE_COUNT_RE = re.compile(r"_{2,}(?=\s*человек)")
 HOURS_PAREN_RE = re.compile(r"\(\s*\d+\s*час\w*\s*\)")
 HOURS_DASH_RE = re.compile(r"([–—-]\s*)\d+\s*час\w*")
 VOLUME_RE = re.compile(r"(в\s+объ[её]ме\s+)\d+\s*час\w*")
+# Необязательные пункты договора «2.2.15 ____ (иные обязанности …)» — удаляем целиком, пустая линия в договоре недопустима.
+OPTIONAL_CLAUSE_RE = re.compile(r"^\s*\d+(?:\.\d+)+\.?\s*_{3,}\s*\(\s*иные\b[^)]*\)\s*\.?\s*$", re.IGNORECASE)
+
+
+def keep_rows_together(rows) -> None:
+    """Последние строки таблицы не отрываются друг от друга и от подписи под таблицей (нет страницы с одной строкой)."""
+    for row in rows:
+        tr_pr = row._tr.get_or_add_trPr()
+        if tr_pr.find(qn("w:cantSplit")) is None:
+            tr_pr.append(tr_pr.makeelement(qn("w:cantSplit"), {}))
+        for cell in row.cells:
+            for p in cell.paragraphs:
+                p.paragraph_format.keep_with_next = True
 
 
 def modules_in(text: str) -> list[str]:
@@ -231,7 +271,7 @@ class Filler:
             value = make(m)
             if value is None:
                 break
-            replace_span(p, m.start(), m.end(), value, underline=underline or None)
+            replace_span(p, m.start(), m.end(), value, underline=False)
             changed = True
             self.note(label)
         return changed
@@ -261,16 +301,15 @@ class Filler:
                 if not m:
                     continue
                 start, end = m.span("blank")
-                if mode != "slash" and start > 0 and not text[start - 1].isspace():
-                    value = " " + value
+                if key == "org_premises" or (key == "org_name" and mode == "append"):
+                    self.cleanup_after.append(p._element)  # пустые линии под заполненным полем удалим
                 if key == "org_premises":
-                    self.cleanup_after.append(p._element)
-                if mode == "append":
-                    replace_span(p, start, end, " " + value, underline=True)
-                elif mode == "slash":
-                    replace_span(p, start, end, value)
-                else:
-                    replace_span(p, start, end, value, underline=True)
+                    while start > 0 and text[start - 1].isspace():
+                        start -= 1
+                    value = ": " + value + ("" if value.endswith(".") else ".")
+                elif mode != "slash" and start > 0 and not text[start - 1].isspace():
+                    value = " " + value
+                replace_span(p, start, end, value, underline=False)
                 self.note(key)
                 return True
         return False
@@ -279,16 +318,16 @@ class Filler:
         d = self.data
         text = ptext(p)
         if d.contract_date and "«" in text:
-            self._apply_regex(p, CONTRACT_DATE_RE, lambda m: date_long(d.contract_date), "contract_date", underline=True)
+            self._apply_regex(p, CONTRACT_DATE_RE, lambda m: date_long(d.contract_date), "contract_date")
         if d.contract_date and "договор" in text.lower():
             self._apply_regex(p, APPENDIX_DATE_RE, lambda m: f"от {d.contract_date:%d.%m.%Y} г.", "contract_date")
         if d.contract_number and "договор" in text.lower():
             self._apply_regex(p, NUMBER_RE, lambda m: f"№ {d.contract_number}", "contract_number")
-        self._apply_regex(p, PEOPLE_COUNT_RE, lambda m: "1", "people_count", underline=True)
+        self._apply_regex(p, PEOPLE_COUNT_RE, lambda m: "1", "people_count")
         mod = self.single_module
         if mod:
             self._apply_regex(
-                p, BLANK_PERIOD_RE, lambda m: f"с {date_long(mod.start)} по {date_long(mod.end)}", f"{mod.code}: даты", underline=True
+                p, BLANK_PERIOD_RE, lambda m: f"с {date_long(mod.start)} по {date_long(mod.end)}", f"{mod.code}: даты"
             )
             self._apply_regex(p, VOLUME_RE, lambda m: f"{m.group(1)}{mod.hours} {hours_word(mod.hours)}", f"{mod.code}: часы")
 
@@ -347,7 +386,7 @@ class Filler:
             for b in reversed(blanks[:-1]):
                 if not text[b.end():start].strip():
                     start = b.start()
-            replace_span(head, start, len(text.rstrip()), self.data.value(key), underline=True)
+            replace_span(head, start, len(text.rstrip()), self.data.value(key), underline=False)
             for extra in rest:
                 delete_paragraph(extra)
             self.note(key)
@@ -356,14 +395,14 @@ class Filler:
     def fill_requisites(self) -> None:
         d = self.data
         lines = [
-            d.org_name,
+            d.value("org_name"),
             f"Адрес: {d.org_address}" if d.org_address else "",
             f"ИНН {d.org_inn}" if d.org_inn else "",
             f"ОГРН {d.org_ogrn}" if d.org_ogrn else "",
             f"Тел.: {d.org_phone}" if d.org_phone else "",
             f"E-mail: {d.org_email}" if d.org_email else "",
-            d.org_head_position,
-            f"________________ /{d.org_head_name}/" if d.org_head_name else "",
+            d.value("org_head_position"),
+            f"________________ /{d.value('org_head_name')}/" if d.org_head_name else "",
         ]
         lines = [x for x in lines if x]
         if not lines:
@@ -374,13 +413,15 @@ class Filler:
                     if not re.match(r"\s*(Профильная\s+организация|Организация|Предприятие)\s*:", cell_text(cell), re.IGNORECASE):
                         continue
                     queue = list(lines)
-                    for p in cell.paragraphs:
-                        if not queue:
-                            break
+                    for p in list(cell.paragraphs):
                         text = ptext(p)
-                        if is_blank_line(text):
+                        if not is_blank_line(text):
+                            continue
+                        if queue:
                             m = BLANK_RE.search(text)
                             replace_span(p, m.start(), len(text.rstrip()), queue.pop(0))
+                        else:
+                            delete_paragraph(p)  # линии, для которых нет данных, не оставляем
                     self.note("org_requisites")
 
     def fill_tables(self) -> None:
@@ -397,8 +438,13 @@ class Filler:
                 if len(rows) > 1 and self.data.student_fio:
                     cells = unique_cells(rows[1])
                     if len(cells) >= 2 and not cell_text(cells[-1]):
-                        set_cell_text(cells[-1], self.data.student_fio)
+                        set_cell_text(cells[-1], self.data.value("student_fio"))
                         self.note("student_fio")
+                        # Строки 2, 3… без ФИО не нужны — пустые строки в приложении к договору выглядят как недоделка.
+                        for row in list(table.rows)[2:]:
+                            rc = unique_cells(row)
+                            if len(rc) >= 2 and not cell_text(rc[-1]):
+                                delete_row(table, row)
                 continue
             for row in rows:
                 cells = unique_cells(row)
@@ -453,6 +499,7 @@ class Filler:
                 set_cell_text(cells[cols["text"]], text, bold=bold, ref_rpr=ref, align="left")
         for row in free[len(rows_out):]:
             delete_row(table, row)
+        keep_rows_together(list(table.rows)[-3:])
         self.note("diary_entries")
 
     # ---------- итог ----------
@@ -465,7 +512,17 @@ class Filler:
                 text = ptext(p)
                 if is_blank_line(text):
                     continue  # строки-линии без подписи (продолжение поля, реквизиты) не перечисляем
+                # Дата и номер договора — понятными словами, а не по соседнему тексту («г. Екатеринбург»).
+                special = [(x.span(), "Дата договора — впишет колледж") for x in CONTRACT_DATE_RE.finditer(text)]
+                if "договор" in text.lower():
+                    special += [(x.span(), "Дата договора — впишет колледж") for x in APPENDIX_DATE_RE.finditer(text)]
+                    special += [(x.span(), "Номер договора — впишет колледж") for x in NUMBER_RE.finditer(text)]
                 for m in BLANK_RE.finditer(text):
+                    named = next((label for (a, b), label in special if a <= m.start() < b), None)
+                    if named:
+                        if named not in result:
+                            result.append(named)
+                        continue
                     before = re.sub(r"_+", "", text[: m.start()]).strip(" \t:/«»")
                     after = text[m.end():].strip()
                     context = re.sub(r"\s+", " ", before)[-70:]
@@ -487,8 +544,14 @@ class Filler:
                 if any(p._element is el for el in self.cleanup_after):
                     removing = True
                     continue
-                if removing and is_blank_line(ptext(p)):
+                text = ptext(p)
+                if removing and is_blank_line(text):
                     delete_paragraph(p)
+                elif removing and not text.strip() and horizontal_line_shapes(p):
+                    # Линии, нарисованные фигурами: убираем сами фигуры, пустую строку оставляем как отступ.
+                    for shape in horizontal_line_shapes(p):
+                        if shape.getparent() is not None:
+                            shape.getparent().remove(shape)
                 else:
                     removing = False
 
@@ -554,13 +617,36 @@ class Filler:
             if slot.end > len(text) or not BLANK_RE.fullmatch(text[slot.start:slot.end]):
                 continue
             prefix = " " if slot.start > 0 and not text[slot.start - 1].isspace() and text[slot.start - 1] not in "«(" else ""
-            replace_span(slot.paragraph, slot.start, slot.end, prefix + value, underline=True)
+            replace_span(slot.paragraph, slot.start, slot.end, prefix + value, underline=False)
             label = slot.before.strip(" :«…")[-50:] or key
             done.append(f"{label} → {FIELD_DESCRIPTIONS[key]}")
             self.note(key)
         return done
 
+    def choose_gender(self, p: Paragraph) -> None:
+        """«прошёл (прошла)» → нужная форма по полу студента."""
+        gender = self.data.gender
+        if not gender:
+            return
+        text = ptext(p)
+        matches = list(people._PAIR_RE.finditer(text))
+        for m in reversed(matches):
+            new = people.choose_gender_forms(m.group(0), gender)
+            if new != m.group(0):
+                replace_span(p, m.start(), m.end(), new)
+                self.note("student_gender")
+
+    def remove_optional_clauses(self, group: list[Paragraph]) -> None:
+        for p in group:
+            if OPTIONAL_CLAUSE_RE.match(ptext(p)):
+                delete_paragraph(p)
+                self.note("optional_clauses")
+
     def run(self) -> None:
+        for group in containers(self.doc):
+            self.remove_optional_clauses(group)
+            for p in group:
+                self.choose_gender(p)
         for group in containers(self.doc):
             self.fill_captions(group)
         for group in containers(self.doc):
@@ -577,6 +663,7 @@ class Filler:
 # Поля, которые ИИ может назначить пустой линии бланка (значения подставляет код, в ИИ они не уходят).
 FIELD_DESCRIPTIONS: dict[str, str] = {
     "student_fio": "ФИО студента полностью",
+    "student_fio_gen": "ФИО студента в родительном падеже («характеристика студента …»)",
     "course": "номер курса",
     "group": "учебная группа",
     "course_group": "курс и группа вместе",

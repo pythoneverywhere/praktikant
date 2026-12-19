@@ -51,6 +51,24 @@ def unpacked_size(data: bytes) -> int:
         return 0
 
 
+def horizontal_line_shapes(p: Paragraph) -> list:
+    """Нарисованные горизонтальные линии (фигуры высотой ~0), которыми в бланках чертят место для записи."""
+    found = []
+    for drawing in p._p.iter(qn("w:drawing")):
+        extent = next(drawing.iter("{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}extent"), None)
+        if extent is None:
+            continue
+        cx, cy = int(extent.get("cx", 0)), int(extent.get("cy", 0))
+        if cx > 1_000_000 and cy < 20_000:
+            # Фигура может быть обёрнута в mc:AlternateContent (с VML-копией) — удаляем обёртку целиком.
+            node = drawing
+            while node.getparent() is not None and node.getparent().tag != qn("w:p"):
+                node = node.getparent()
+            if not any(node is f for f in found):
+                found.append(node)
+    return found
+
+
 def save_docx(doc: DocumentObject) -> bytes:
     buf = io.BytesIO()
     doc.save(buf)
@@ -148,6 +166,11 @@ def replace_span(p: Paragraph, start: int, end: int, new_text: str, underline: b
     value_run = _clone_run_after(run_first, p, new_text)
     if underline is not None:
         value_run.underline = underline
+    # Линию в бланке часто набирают крупнее текста — значение берёт размер шрифта подписи перед ним.
+    if not prefix:
+        label_run = next((r for r, _, _ in reversed(spans[:first]) if r.text.strip()), None)
+        if label_run is not None and label_run.font.size and label_run.font.size != value_run.font.size:
+            value_run.font.size = label_run.font.size
     for i in range(first + 1, last + 1):
         spans[i][0].text = ""
     if last == first:

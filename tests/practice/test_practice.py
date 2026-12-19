@@ -92,7 +92,7 @@ def sample_data() -> FillData:
 def docx_text(content: bytes) -> str:
     from app.practice.docx_utils import full_text, load_docx
 
-    return full_text(load_docx(content))
+    return full_text(load_docx(content)).replace("\xa0", " ")
 
 
 def test_fill_library_set():
@@ -102,16 +102,23 @@ def test_fill_library_set():
     att = docx_text(results["attestation_pm01.docx"].content)
     assert "ФИО студента Иванов Иван Иванович" in att
     assert "с «30» марта 2026 г. по «10» апреля 2026 г." in att
-    assert "________________ /Сидоров С.С./" in att  # подпись пустая, имя в скобках
+    assert "________________ /Сидоров С. С./" in att  # подпись пустая, имя в скобках
+    assert "/Кузнецова А. А./" in att  # единый формат инициалов
+    assert "студента Иванова Ивана Ивановича" in att  # характеристика — родительный падеж
+    assert "успешно прошёл производственную" in att and "(прошла)" not in att
     assert not results["attestation_pm01.docx"].left_blank
     diary = docx_text(results["diary.docx"].content)
     assert "Ф.И.О. студента Иванов" in diary
+    assert "Курс, группа 3, ИСП-31" in diary  # без «3 курс, группа» после подписи «Курс, группа»
     assert "01.05.2026" not in diary and "30.03.2026" in diary
     contract = docx_text(results["contract.docx"].content)
-    assert "в лице генерального директора" in contract and "П.П. Петрова" in contract
+    assert "в лице генерального директора" in contract and "П. П. Петрова" in contract
+    assert "иные обязанности" not in contract and "иные права" not in contract  # пустые необязательные пункты удалены
+    assert "/Петров П. П./" in contract
     assert "«20» марта 2026 г." in contract
     appendix = docx_text(results["contract_appendix.docx"].content)
     assert "от 20.03.2026 г. № 15" in appendix and "1 человек" in appendix
+    assert "к настоящему Договору: помещения по адресу: г. Екатеринбург, ул. Ленина, 1." in appendix
 
 
 def test_filled_set_passes_check_and_errors_found():
@@ -254,7 +261,7 @@ def test_mapper_fills_unknown_labels_and_never_sees_values():
     r = fill_document("f.docx", foreign_blank(), data, fake_mapper)
     text = docx_text(r.content)
     assert "Обучающийся: Иванов Иван Иванович" in text
-    assert "Наставник от организации Сидоров С.С." in text
+    assert "Наставник от организации Сидоров С. С." in text
     assert "Объём практики 72 часов" in text  # слово «часов» уже в бланке
     assert "Оценка __________" in text and "Подпись наставника __________" in text
     assert [s["before"] for s in seen] == ["Обучающийся:", "Наставник от организации", "Объём практики"]
@@ -295,7 +302,7 @@ def test_custom_specialty_fill_via_api(client):
     spec = {"specialty": "09.02.99", "specialtyName": analysis["specialty"]["name"]}
     plan = client.post("/api/practice/plan", json={**spec, "modules": [module]}).json()
     days = plan["modules"][0]["days"]
-    module["entries"] = [{**d, "text": "Работа"} for d in days]
+    module["entries"] = [{**d, "text": "Работа с базой данных"} for d in days]
     form = {"college": "", **spec, "studentFio": "Иванов Иван Иванович", "modules": [module]}
     res = client.post("/api/practice/fill", data={"data": json.dumps(form, ensure_ascii=False)},
                       files=[("files", (n, c, "application/octet-stream")) for n, c in files])
@@ -345,3 +352,68 @@ def test_ai_budget_counts_per_ip_and_globally(monkeypatch):
     monkeypatch.setattr(pr, "get_client_ip", lambda r: "5.6.7.8")
     settings.practice_ai_daily_budget = 0
     assert not pr.ai_budget_allows(999, None, settings)
+
+
+# ---------- качество заполнения ----------
+def test_people_formatting_and_declension():
+    from app.practice import people
+
+    assert people.parse_person("Кузнецов А.А").surname_initials().replace("\xa0", " ") == "Кузнецов А. А."
+    assert people.parse_person("А.А.Кузнецов").initials_surname().replace("\xa0", " ") == "А. А. Кузнецов"
+    assert people.person_genitive("Маслов Анатолий Федорович").full() == "Маслова Анатолия Федоровича"
+    assert people.person_genitive("Иванова Мария Петровна").full() == "Ивановой Марии Петровны"
+    assert people.position_genitive("гендир") == "генерального директора"
+    assert people.gender_of("Иванова Мария Петровна") == "f" and people.gender_of("Маслов Анатолий Федорович") == "m"
+    assert people.choose_gender_forms("успешно прошёл (прошла)", "f") == "успешно прошла"
+    assert people.choose_gender_forms("в организации (ях)", "f") == "в организации (ях)"
+    assert people.normalize_org_name("ООО ТмывДенег") == "ООО «ТмывДенег»"
+    assert people.person_problem("Пертов") and not people.person_problem("Петров П. П.")
+    assert people.position_problem("тестировщик") and not people.position_problem("Генеральный директор")
+    assert people.surname_suspicious("О.О. Начальник") and not people.surname_suspicious("Кузнецов А. А.")
+
+
+def test_inn_ogrn_checksums():
+    from app.practice import people
+
+    assert not people.inn_problem("7707083893") and not people.ogrn_problem("1027700132195")
+    assert people.inn_problem("11111111111111111111") and people.inn_problem("7707083890")
+    assert people.ogrn_problem("22222222222222222222") and people.ogrn_problem("1027700132190")
+
+
+def test_pre_holiday_day_is_shorter():
+    p = plan_module("ПМ.03", "x", date(2026, 4, 27), date(2026, 5, 8), 64)
+    hours = dict(p.days)
+    assert hours[date(2026, 4, 30)] < hours[date(2026, 4, 27)] and sum(hours.values()) == 64
+    tight = plan_module("ПМ.03", "x", date(2026, 4, 27), date(2026, 5, 8), 72)
+    assert any("предпраздничный" in w for w in tight.warnings)  # 72 ч в 9 дней не ужать — предупреждаем
+
+
+def test_fill_rejects_bad_form(client):
+    days = [{"date": "2026-03-30", "hours": 8, "text": ""}]
+    form = {"college": "kct", "specialty": "09.02.11", "studentFio": "Иванов Иван Иванович", "orgInn": "11111111111111111111",
+            "orgHeadPosition": "тестировщик", "orgHeadName": "Пертов",
+            "modules": [{"code": "ПМ.01", "start": "2026-03-30", "end": "2026-03-30", "hours": 8, "entries": days}]}
+    res = client.post("/api/practice/fill", data={"data": json.dumps(form, ensure_ascii=False)})
+    assert res.status_code == 400
+    msg = res.json()["error"]
+    assert "ИНН" in msg and "руководитель" in msg and "инициалы" in msg and "Дневник ПМ.01" in msg
+
+
+def test_requisites_have_no_leftover_lines_and_rows():
+    data = sample_data()
+    for name, content in college_files("kct"):
+        r = fill_document(name, content, data)
+        if not r.content:
+            continue
+        from app.practice.docx_utils import cell_text, iter_tables, load_docx, unique_cells
+
+        doc = load_docx(r.content)
+        for t in iter_tables(doc):
+            for row in t.rows:
+                for c in unique_cells(row):
+                    text = cell_text(c)
+                    if text.startswith("Профильная организация:"):
+                        assert not any(p.text.strip() and not p.text.replace("_", "").strip() for p in c.paragraphs), name
+            header = " ".join(cell_text(c) for c in unique_cells(t.rows[0])).lower()
+            if "фио обучающ" in header:
+                assert len(t.rows) == 2, "пустые строки в таблице обучающихся"

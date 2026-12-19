@@ -9,3 +9,5 @@ passlib[bcrypt]
 email-validator
 python-docx
 python-multipart
+pymorphy3
+pytrovich

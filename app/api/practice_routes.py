@@ -24,7 +24,7 @@ from app.core.request_meta import get_client_ip
 from app.core.security import TokenManager
 from app.core.config import Settings
 from app.core.rate_limit import InMemoryRateLimiter
-from app.practice import ai
+from app.practice import ai, people
 from app.practice.analyzer import analyze_blanks
 from app.practice.calendar import plan_module
 from app.practice.catalog import college_files, colleges, module_of, normalize_module_code, public_catalog, specialty
@@ -161,8 +161,51 @@ class FillIn(BaseModel):
     collegeSupervisorFio: Short = ""
     contractDate: date | None = None
     contractNumber: Annotated[str, StringConstraints(strip_whitespace=True, max_length=30)] = ""
+    studentGender: Annotated[str, StringConstraints(pattern=r"^(m|f)?$")] = ""
     sixDayWeek: bool = False
     modules: list[ModuleIn] = Field(min_length=1, max_length=10)
+
+
+class DeclineIn(BaseModel):
+    position: Short = ""
+    name: Short = ""
+
+
+def form_problems(form: FillIn) -> list[str]:
+    """Что в анкете точно не пройдёт проверку в колледже: невозможные реквизиты, не-ФИО, пустой дневник."""
+    problems = []
+    for label, value, full in (
+        ("ФИО студента", form.studentFio, True),
+        ("Руководитель практики от колледжа", form.collegeSupervisorFio, False),
+        ("Руководитель практики от организации", form.orgSupervisorFio, False),
+        ("Руководитель организации", form.orgHeadName, False),
+    ):
+        issue = people.person_problem(value, need_full=full)
+        if issue:
+            problems.append(f"{label}: {issue}")
+    for issue in (people.position_problem(form.orgHeadPosition), people.inn_problem(form.orgInn), people.ogrn_problem(form.orgOgrn)):
+        if issue:
+            problems.append(issue[:1].upper() + issue[1:])
+    for m in form.modules:
+        empty = [e.date.strftime("%d.%m") for e in m.entries if len(e.text.strip()) < 10]
+        if empty:
+            shown = ", ".join(empty[:5]) + (f" и ещё {len(empty) - 5}" if len(empty) > 5 else "")
+            problems.append(f"Дневник {m.code}: нет записей о работе за {shown} — впишите их или нажмите «Черновик записей»")
+    return problems
+
+
+def fill_warnings(form: FillIn) -> list[str]:
+    """Не ошибки, но стоит проверить глазами."""
+    warnings = []
+    for label, value in (("Руководитель организации", form.orgHeadName), ("Руководитель практики от организации", form.orgSupervisorFio),
+                         ("Руководитель практики от колледжа", form.collegeSupervisorFio)):
+        if value and people.surname_suspicious(value):
+            warnings.append(f"{label}: «{people.parse_person(value).surname}» не похоже на фамилию — проверьте")
+    if form.studentFio and not people.gender_of(form.studentFio, form.studentGender):
+        warnings.append("Не удалось определить пол по ФИО — в формах «прошёл (прошла)» оставлены оба варианта; укажите пол в анкете")
+    if not form.contractDate or not form.contractNumber:
+        warnings.append("Дата и номер договора не указаны — их впишет колледж (в договоре и приложениях оставлены линии)")
+    return warnings
 
 
 # ---------- вспомогательное ----------
@@ -284,6 +327,9 @@ async def fill(
         form = FillIn.model_validate(json.loads(data))
     except (ValueError, ValidationError) as exc:
         raise HTTPException(status_code=422, detail="Проверьте поля анкеты") from exc
+    problems = form_problems(form)
+    if problems:
+        raise HTTPException(status_code=400, detail="Исправьте анкету: " + "; ".join(problems[:4]))
     spec_name = resolve_specialty(form.specialty, form.specialtyName)
 
     if form.college:
@@ -322,6 +368,7 @@ async def fill(
         college_supervisor_fio=form.collegeSupervisorFio,
         contract_date=form.contractDate,
         contract_number=form.contractNumber,
+        student_gender=form.studentGender,
         modules=modules,
     )
 
@@ -337,7 +384,9 @@ async def fill(
             def mapper(slots: list[dict]) -> dict[int, str]:
                 return ai.map_fields(client, slots, FIELD_DESCRIPTIONS, known)
 
-    return await run_heavy(build_package, blanks, fd, titles, bool(form.college), mapper)
+    result = await run_heavy(build_package, blanks, fd, titles, bool(form.college), mapper)
+    result["warnings"] = fill_warnings(form)
+    return result
 
 
 def build_package(
@@ -399,6 +448,20 @@ async def check(
     return await run_heavy(
         check_documents, uploads, specialty_code[:20], six_day_week, use_ai, llm(settings) if use_ai else None
     )
+
+
+@router.post("/decline")
+def decline(payload: DeclineIn, visitor: str = Depends(visitor_key)):
+    """Как руководитель попадёт в договор «в лице …» — для подсказки в анкете."""
+    limit("decline", visitor, 300, 3600, "Слишком много запросов, попробуйте позже")
+    position = people.position_genitive(payload.position) if payload.position else ""
+    name = people.person_genitive(payload.name).initials_surname() if payload.name else ""
+    return {
+        "positionGen": position,
+        "nameGen": name,
+        "position": people.normalize_position(payload.position),
+        "problems": [x for x in (people.position_problem(payload.position), people.person_problem(payload.name)) if x],
+    }
 
 
 @router.post("/analyze")

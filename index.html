@@ -58,6 +58,8 @@
     .hero-text p { font-size: 18px; line-height: normal; font-weight: 500; letter-spacing: 0.2px; color: var(--text); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75); }
     html[data-theme="light"] .hero-text p, html[data-theme="light"] h1 { text-shadow: none; }
     .cta-group { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+    /* Две кнопки первого экрана: тариф и бесплатные инструменты (добавлено 19.12.2026) */
+    .cta-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; padding: 0 16px; }
     .cta-note { font-size: 14px; line-height: 1.6; font-weight: 500; letter-spacing: 0.3px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
     /* Вау-приём: «золотой рассвет» за эмблемой */
@@ -552,6 +554,11 @@
     .consult-main .plan-list { margin-top: 24px; }
     .consult-main p { margin-top: 8px; font-size: 16px; line-height: 1.5; color: var(--muted); max-width: 560px; }
     .consult-side .side-title { font-size: 18px; line-height: 1.4; font-weight: 600; }
+    /* Бесплатные инструменты перед тарифами: та же карточка, что консультация (добавлено 19.12.2026) */
+    .free-section { padding-top: 0; }
+    .consult.free-card { margin-top: 0; }
+    .free-card .eyebrow { display: block; margin-bottom: 8px; }
+    .free-card .cta-note { text-align: center; }
     @media (min-width: 1064px) {
       .consult { grid-template-columns: 2fr 1fr; gap: 0; margin: 64px 8px 0; }
       .consult-main { padding: 32px; }
@@ -676,7 +683,10 @@
         <p>Сервис сопровождения студентов при прохождении учебной и производственной практики в дистанционном формате.</p>
       </div>
       <div class="cta-group">
-        <a class="btn btn--gold" href="#pricing">Выбрать тариф<svg class="arrow"><use href="#i-arrow"/></svg></a>
+        <div class="cta-buttons">
+          <a class="btn btn--gold" href="#pricing">Выбрать тариф<svg class="arrow"><use href="#i-arrow"/></svg></a>
+          <a class="btn btn--dark" href="documents.html">Проверить документы бесплатно</a>
+        </div>
         <span class="cta-note">от 950 ₽ в неделю</span>
       </div>
     </section>
@@ -805,6 +815,27 @@
             <div class="title-duo sm"><h3 class="h2">Финальная сверка.</h3><p>Проводим финальную сверку, готовим и передаём необходимый пакет документов.</p></div>
           </div>
         </article>
+      </div>
+    </section>
+
+    <!-- Бесплатные инструменты -->
+    <section class="section section-wrap free-section" id="free">
+      <div class="consult free-card">
+        <div class="consult-main">
+          <span class="eyebrow">Бесплатно</span>
+          <strong class="plan-name">Не готовы платить? Начните бесплатно</strong>
+          <p>Заполним бланки вашего колледжа и проверим готовые документы — без оплаты, нужна только регистрация.</p>
+          <ul class="plan-list">
+            <li><svg><use href="#i-check"/></svg>Автозаполнение договора, дневника и аттестационных листов — часы разложатся по рабочим дням с учётом праздников.</li>
+            <li><svg><use href="#i-check"/></svg>Проверка комплекта на ошибки: даты, часы, ФИО, компетенции по ФГОС.</li>
+            <li><svg><use href="#i-check"/></svg>Черновик дневника по компетенциям вашего модуля.</li>
+          </ul>
+        </div>
+        <div class="consult-side">
+          <span class="side-title">Документы практики</span>
+          <a class="btn btn--gold btn--block" href="documents.html">Попробовать бесплатно<svg class="arrow"><use href="#i-arrow"/></svg></a>
+          <span class="cta-note">Файлы и данные анкеты не сохраняем</span>
+        </div>
       </div>
     </section>
 

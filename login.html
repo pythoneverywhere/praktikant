@@ -113,8 +113,9 @@
     </div>
   </footer>
 
-  <script src="auth.js?v=20261217"></script>
+  <script src="auth.js?v=20261219"></script>
   <script>
+    Auth.keepNextInLinks();
     const errorEl = document.getElementById('error');
     const okEl = document.getElementById('ok');
 
@@ -130,7 +131,7 @@
     }
 
     (async () => {
-      if (await Auth.isLoggedIn()) location.href = 'cabinet.html';
+      if (await Auth.isLoggedIn()) location.href = Auth.afterLoginUrl();
     })();
 
     let stepUpToken = '';
@@ -159,7 +160,7 @@
         showOk('Нужно дополнительное подтверждение входа.');
         return;
       }
-      location.href = 'cabinet.html';
+      location.href = Auth.afterLoginUrl();
     });
 
     document.getElementById('resendVerifyBtn').addEventListener('click', async (e) => {
@@ -194,7 +195,7 @@
         showError(result.error);
         return;
       }
-      location.href = 'cabinet.html';
+      location.href = Auth.afterLoginUrl();
     });
 
     document.getElementById('verifyStepUpBtn').addEventListener('click', async (e) => {
@@ -209,7 +210,7 @@
         showError(result.error);
         return;
       }
-      location.href = 'cabinet.html';
+      location.href = Auth.afterLoginUrl();
     });
 
     document.getElementById('toggleReset').addEventListener('click', async (e) => {

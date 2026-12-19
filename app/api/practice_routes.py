@@ -12,11 +12,15 @@ import zipfile
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, StringConstraints, ValidationError
 
-from app.api.deps import current_user_id, settings_dep
+from sqlalchemy.orm import Session
+
+from app.api.deps import current_user_id, db_dep, settings_dep, token_manager_dep
+from app.core.request_meta import get_client_ip
+from app.core.security import TokenManager
 from app.core.config import Settings
 from app.core.rate_limit import InMemoryRateLimiter
 from app.practice import ai
@@ -37,7 +41,21 @@ Short = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 Long = Annotated[str, StringConstraints(strip_whitespace=True, max_length=600)]
 
 
-def limit(key: str, user_id: int, count: int, window: int, message: str) -> None:
+def visitor_key(
+    request: Request,
+    settings: Settings = Depends(settings_dep),
+    token_manager: TokenManager = Depends(token_manager_dep),
+    db: Session = Depends(db_dep),
+) -> str:
+    """Ключ лимитов для открытых эндпоинтов: пользователь, если вошёл, иначе IP.
+    Расчёт дней и разбор бланков доступны без входа — регистрацию просим при скачивании и проверке."""
+    try:
+        return f"u{current_user_id(request, settings, token_manager, db)}"
+    except HTTPException:
+        return f"ip{get_client_ip(request)}"
+
+
+def limit(key: str, user_id: int | str, count: int, window: int, message: str) -> None:
     allowed, retry = limiter.allow(f"{key}:{user_id}", limit=count, window_seconds=window)
     if not allowed:
         raise HTTPException(status_code=429, detail=message, headers={"Retry-After": str(retry)})
@@ -159,8 +177,8 @@ def catalog(settings: Settings = Depends(settings_dep)):
 
 
 @router.post("/plan")
-def plan(payload: PlanIn, user_id: int = Depends(current_user_id)):
-    limit("plan", user_id, 120, 3600, "Слишком много расчётов, попробуйте позже")
+def plan(payload: PlanIn, visitor: str = Depends(visitor_key)):
+    limit("plan", visitor, 120, 3600, "Слишком много расчётов, попробуйте позже")
     resolve_specialty(payload.specialty, payload.specialtyName)
     result = []
     for m in payload.modules:
@@ -332,9 +350,9 @@ async def check(
 
 
 @router.post("/analyze")
-async def analyze(files: list[UploadFile] = File(...), user_id: int = Depends(current_user_id)):
+async def analyze(files: list[UploadFile] = File(...), visitor: str = Depends(visitor_key)):
     """Разбор загруженных бланков: специальность, модули, ПК и сроки — для автозаполнения анкеты."""
-    limit("analyze", user_id, 60, 3600, "Слишком много запросов, попробуйте позже")
+    limit("analyze", visitor, 30, 3600, "Слишком много запросов, попробуйте позже")
     uploads = await read_uploads(files)
     if not uploads:
         raise HTTPException(status_code=400, detail="Загрузите бланки .docx")

@@ -142,15 +142,6 @@
       <p class="page-sub">Заполним бланки вашего колледжа и проверим готовые документы на ошибки: даты, часы, ФИО, компетенции.</p>
     </div>
 
-    <section class="card-panel gate" id="gate" hidden>
-      <h2>Войдите, чтобы продолжить</h2>
-      <p class="lead">Инструменты бесплатные, нужен только аккаунт — так мы защищаем сервис от злоупотреблений.</p>
-      <div class="btn-group">
-        <a class="btn btn--gold btn--lg" href="login.html">Войти</a>
-        <a class="btn btn--dark btn--lg" href="register.html">Регистрация</a>
-      </div>
-    </section>
-
     <div id="app" hidden>
       <nav class="seg docs-tabs" aria-label="Режим">
         <button class="seg-btn active" type="button" data-tab="fill"><svg><use href="#i-file"/></svg>Заполнить</button>
@@ -158,6 +149,15 @@
       </nav>
 
       <div class="alert alert--err" id="error" role="alert"></div>
+
+      <section class="card-panel card-panel--raised gate" id="gate" hidden>
+        <h2 id="gateTitle">Войдите, чтобы скачать документы</h2>
+        <p class="lead">Это бесплатно — аккаунт нужен, чтобы защитить сервис от злоупотреблений. Анкета сохранится: после входа вы вернётесь сюда.</p>
+        <div class="btn-group">
+          <a class="btn btn--gold btn--lg gate-link" href="register.html?next=documents.html">Зарегистрироваться</a>
+          <a class="btn btn--dark btn--lg gate-link" href="login.html?next=documents.html">Войти</a>
+        </div>
+      </section>
 
       <!-- ============ Заполнить ============ -->
       <form class="panel docs-stack" id="fillPanel" novalidate>
@@ -292,12 +292,14 @@
     </div>
   </footer>
 
-  <script src="auth.js?v=20261217"></script>
+  <script src="auth.js?v=20261219"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const errEl = $("error");
     let catalog = null;
     let lastZip = null;
+    let user = null;
+    const DRAFT_KEY = "practice_docs_draft";
     const plans = {};      // код модуля → [{date, hours, text}]
 
     const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -321,8 +323,70 @@
       });
       let payload = {};
       try { payload = await res.json(); } catch (_) { payload = {}; }
-      if (!res.ok) return { ok: false, error: payload.error || `Ошибка ${res.status}` };
+      if (!res.ok) return { ok: false, status: res.status, error: payload.error || `Ошибка ${res.status}` };
       return { ok: true, ...payload };
+    }
+
+    // ---------- вход по требованию ----------
+    const GATE_TITLES = {
+      fill: "Войдите, чтобы скачать документы",
+      check: "Войдите, чтобы проверить документы",
+      ai: "Войдите, чтобы получить черновик дневника",
+    };
+    function requireLogin(action) {
+      if (user) return true;
+      $("gateTitle").textContent = GATE_TITLES[action];
+      $("gate").hidden = false;
+      $("gate").scrollIntoView({ behavior: "smooth", block: "center" });
+      return false;
+    }
+    document.querySelectorAll(".gate-link").forEach((a) => a.addEventListener("click", saveDraft));
+
+    // Анкета живёт только в этой вкладке (sessionStorage) и удаляется сразу после восстановления.
+    function saveDraft() {
+      if (!catalog) return;
+      const draft = {
+        tab: document.querySelector("[data-tab].active").dataset.tab,
+        college: $("college").value, specialty: $("specialty").value, sixDayWeek: $("sixDayWeek").checked,
+        customSpec: catalog.specialties.find((x) => x.custom) || null,
+        fields: Object.fromEntries([...FIELDS, "orgActivity", "contractDate", "customSpecName"].map((f) => [f, $(f).value])),
+        modules: [...document.querySelectorAll(".module")].map((box) => ({
+          code: box.dataset.code, on: box.querySelector(".mod-on").checked,
+          name: box.querySelector(".mod-name") ? box.querySelector(".mod-name").value : null,
+          start: box.querySelector(".mod-start").value, end: box.querySelector(".mod-end").value,
+          hours: box.querySelector(".mod-hours").value, days: readDays(box),
+        })),
+      };
+      try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); } catch (_) { /* приватный режим */ }
+    }
+
+    function restoreDraft() {
+      let draft = null;
+      try { draft = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || "null"); sessionStorage.removeItem(DRAFT_KEY); } catch (_) { draft = null; }
+      if (!draft) return false;
+      $("college").value = draft.college;
+      $("ownBlanks").hidden = draft.college !== "";
+      if (draft.customSpec) catalog.specialties.push(draft.customSpec);
+      renderSpecSelect(draft.specialty);
+      renderModules();
+      $("sixDayWeek").checked = draft.sixDayWeek;
+      Object.entries(draft.fields || {}).forEach(([f, v]) => { if ($(f)) $(f).value = v; });
+      (draft.modules || []).forEach((m) => {
+        const box = document.querySelector(`.module[data-code="${CSS.escape(m.code)}"]`);
+        if (!box) return;
+        box.querySelector(".mod-on").checked = m.on;
+        box.classList.toggle("is-off", !m.on);
+        if (m.name !== null && box.querySelector(".mod-name")) box.querySelector(".mod-name").value = m.name;
+        box.querySelector(".mod-start").value = m.start;
+        box.querySelector(".mod-end").value = m.end;
+        box.querySelector(".mod-hours").value = m.hours;
+        if (m.days.length) renderDays(box, m.days);
+      });
+      if (draft.tab === "check") document.querySelector('[data-tab="check"]').click();
+      const again = draft.tab === "check" || draft.college === ""
+        ? " Файлы выберите заново — браузер не позволяет их сохранить." : "";
+      showErr("Анкета восстановлена." + again, true);
+      return true;
     }
 
     // ---------- вкладки ----------
@@ -515,6 +579,7 @@
       box.querySelector(".mod-plan").addEventListener("click", () => planModule(box));
       box.querySelector(".mod-hours").addEventListener("input", () => updateTotal(box));
       box.querySelector(".mod-ai").addEventListener("click", async (e) => {
+        if (!requireLogin("ai")) return;
         const btn = e.currentTarget;
         const days = readDays(box);
         if (days.some((d) => d.text) && !confirm("Заменить уже написанные записи черновиком?")) return;
@@ -524,6 +589,7 @@
           body: { ...specPayload(), orgActivity: $("orgActivity").value, module: { ...moduleInput(box), entries: days } },
         });
         busy(btn, false);
+        if (!res.ok && /авториз|Сессия/i.test(res.error)) { user = null; requireLogin("ai"); return; }
         if (!res.ok) { showErr(res.error); return; }
         showErr(res.note || "", true);
         renderDays(box, days.map((d, i) => ({ ...d, text: res.entries[i] || d.text })));
@@ -567,6 +633,7 @@
     $("fillPanel").addEventListener("submit", async (e) => {
       e.preventDefault();
       showErr("");
+      if (!requireLogin("fill")) return;
       const boxes = [...document.querySelectorAll(".module")].filter((b) => b.querySelector(".mod-on").checked);
       if (!boxes.length) { showErr("Отметьте хотя бы один модуль"); return; }
       for (const box of boxes) {
@@ -587,6 +654,7 @@
       busy(btn, true);
       const res = await postForm("/api/practice/fill", fd);
       busy(btn, false);
+      if (res.status === 401) { user = null; requireLogin("fill"); return; }
       if (!res.ok) { showErr(res.error); return; }
       lastZip = { data: res.zip, name: res.zipName };
       downloadZip();
@@ -605,6 +673,7 @@
     $("checkPanel").addEventListener("submit", async (e) => {
       e.preventDefault();
       showErr("");
+      if (!requireLogin("check")) return;
       const files = [...$("checkFiles").files];
       if (!files.length) { showErr("Загрузите документы .docx"); return; }
       const fd = new FormData();
@@ -616,6 +685,7 @@
       busy(btn, true);
       const res = await postForm("/api/practice/check", fd);
       busy(btn, false);
+      if (res.status === 401) { user = null; requireLogin("check"); return; }
       if (!res.ok) { showErr(res.error); return; }
       const s = res.summary;
       $("checkTitle").textContent = s.error ? "Найдены ошибки" : s.warning ? "Есть что проверить" : "Ошибок не найдено";
@@ -634,15 +704,14 @@
 
     // ---------- старт ----------
     (async () => {
-      const user = await Auth.currentUser();
-      if (!user) { $("gate").hidden = false; return; }
-      const res = await Auth._request("/api/practice/catalog");
-      if (!res.ok) { $("app").hidden = false; showErr(res.error); return; }
-      catalog = res;
+      const [me, res] = await Promise.all([Auth.currentUser(), Auth._request("/api/practice/catalog")]);
+      user = me;
       $("app").hidden = false;
+      if (!res.ok) { showErr(res.error); return; }
+      catalog = res;
       renderSelects();
       renderModules();
-      if (user.name) $("studentFio").placeholder = user.name;
+      restoreDraft();
     })();
   </script>
 </body>

@@ -99,6 +99,21 @@ const Auth = {
     return this._request("/api/logout", { method: "POST" });
   },
 
+  // Куда вернуться после входа/регистрации: ?next=documents.html (только своя страница .html).
+  afterLoginUrl() {
+    const next = new URLSearchParams(location.search).get("next") || "";
+    return /^[a-z0-9-]+\.html$/.test(next) ? next : "cabinet.html";
+  },
+
+  // Ссылки «Вход» ⇄ «Регистрация» сохраняют ?next.
+  keepNextInLinks() {
+    const next = new URLSearchParams(location.search).get("next");
+    if (!next || !/^[a-z0-9-]+\.html$/.test(next)) return;
+    document.querySelectorAll('a[href="login.html"], a[href="register.html"]').forEach((a) => {
+      a.href = `${a.getAttribute("href")}?next=${encodeURIComponent(next)}`;
+    });
+  },
+
   async currentUser() {
     const result = await this._request("/api/me");
     return result.ok ? result.user : null;
